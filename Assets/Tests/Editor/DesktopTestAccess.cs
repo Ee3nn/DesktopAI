@@ -1,0 +1,80 @@
+using System;
+using System.Reflection;
+using UnityEngine;
+
+// Test assemblies cannot reference Unity's predefined Assembly-CSharp assembly.
+// These adapters keep the production assembly layout unchanged.
+sealed class DesktopTestFile
+{
+    static readonly Type FileType = Type.GetType("DesktopFileItem, Assembly-CSharp", true);
+    public Component component { get; }
+    public GameObject gameObject => component.gameObject;
+    public Transform transform => component.transform;
+    public bool isGrabbed => (bool)FileType.GetProperty("isGrabbed").GetValue(component);
+    public bool isBeingStored => (bool)FileType.GetProperty("isBeingStored").GetValue(component);
+
+    public DesktopTestFile(GameObject obj)
+    {
+        component = obj.AddComponent(FileType);
+    }
+
+    public T GetComponent<T>() where T : Component => component.GetComponent<T>();
+
+    public bool TryBeginStorage() =>
+        (bool)DesktopTestAccess.Invoke(FileType, "TryBeginStorage", component);
+
+    public static Component FindNearestGrabbed(Vector3 position) =>
+        (Component)DesktopTestAccess.Invoke(FileType, "FindNearestGrabbed", null, position);
+}
+
+sealed class DesktopTestFolder
+{
+    static readonly Type FolderType = Type.GetType("FolderDropTarget, Assembly-CSharp", true);
+    public Component component { get; }
+    public Transform transform => component.transform;
+    public Quaternion suctionRotation => (Quaternion)FolderType.GetProperty("suctionRotation").GetValue(component);
+    public int storedFileCount =>
+        ((System.Collections.ICollection)FolderType.GetProperty("storedFiles").GetValue(component)).Count;
+
+    public DesktopTestFolder(GameObject obj)
+    {
+        component = obj.AddComponent(FolderType);
+    }
+
+    public static bool TryAttractNearest(DesktopTestFile file, Rigidbody body) =>
+        (bool)DesktopTestAccess.Invoke(FolderType, "TryAttractNearest", null, file.component, body);
+
+    public static bool TryStoreNearest(DesktopTestFile file) =>
+        (bool)DesktopTestAccess.Invoke(FolderType, "TryStoreNearest", null, file.component);
+}
+
+static class DesktopTestAccess
+{
+    public static System.Collections.IEnumerator EnterSchoolwork(Component navigator)
+    {
+        var type = Type.GetType("FolderDropTarget, Assembly-CSharp", true);
+        var school = Array.Find(UnityEngine.Object.FindObjectsByType(type, FindObjectsSortMode.None),
+            item => item.name == "Schoolwork");
+        NUnit.Framework.Assert.That(school, NUnit.Framework.Is.Not.Null);
+        Invoke(navigator.GetType(), "Enter", navigator, school);
+        var deadline = Time.unscaledTime + 8f;
+        while ((bool)navigator.GetType().GetProperty("isTransitioning").GetValue(navigator) && Time.unscaledTime < deadline)
+            yield return null;
+        NUnit.Framework.Assert.That(navigator.GetType().GetProperty("currentPath").GetValue(navigator),
+            NUnit.Framework.Is.EqualTo("Desktop/Schoolwork"));
+    }
+
+    public static object Invoke(Type type, string name, object target, params object[] arguments)
+    {
+        try
+        {
+            return type.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+                .Invoke(target, arguments);
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException != null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+            throw;
+        }
+    }
+}

@@ -1,0 +1,47 @@
+* text=auto
+
+# Code & shaders
+*.cs text diff=csharp
+*.shader text
+*.hlsl text
+*.cginc text
+*.compute text
+*.json text
+*.md text
+*.txt text
+*.xml text
+*.inputactions text
+
+# Unity YAML assets
+*.unity text eol=lf
+*.prefab text eol=lf
+*.mat text eol=lf
+*.asset text eol=lf
+*.meta text eol=lf
+*.controller text eol=lf
+*.anim text eol=lf
+*.lighting text eol=lf
+*.renderTexture text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.tga binary
+*.psd binary
+*.exr binary
+*.hdr binary
+*.cubemap binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.fbx binary
+*.obj binary
+*.blend binary
+*.ttf binary
+*.otf binary
+*.dll binary
+*.so binary
+*.a binary
+*.zip binary

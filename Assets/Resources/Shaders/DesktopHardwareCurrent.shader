@@ -8,9 +8,7 @@ Shader "DesktopAI/HardwareCurrent"
         _SparkColor ("Electricity Core Color", Color) = (0.85, 0.98, 1.0, 1)
         _GlowIntensity ("Electricity Intensity", Range(0, 3)) = 1.15
         _Speed ("Fallback Current Speed", Float) = 0.85
-        _PulseScale ("Pulse Spacing", Float) = 0.28
         _DashScale ("Braid Weave Frequency", Float) = 18.0
-        _AmbientGlow ("Base Conduit Glow", Range(0, 1)) = 0.0
         _CurrentPhase ("External Phase", Float) = 0.0
         _UseExternalPhase ("Use External Phase", Float) = 0.0
         _Activity ("Player Activity Level", Range(0, 1)) = 0.15
@@ -45,7 +43,7 @@ Shader "DesktopAI/HardwareCurrent"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
-                float2 uv         : TEXCOORD0;
+                float3 uv         : TEXCOORD0;
                 float4 color      : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -55,9 +53,9 @@ Shader "DesktopAI/HardwareCurrent"
                 float4 positionHCS : SV_POSITION;
                 float3 normalWS    : TEXCOORD0;
                 float3 viewDirWS   : TEXCOORD1;
-                float2 uv          : TEXCOORD2;
+                float3 uv          : TEXCOORD2;
                 float  fogFactor   : TEXCOORD3;
-                float4 color       : COLOR;
+                half   weight      : TEXCOORD4;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -69,9 +67,7 @@ Shader "DesktopAI/HardwareCurrent"
                 half4 _SparkColor;
                 half  _GlowIntensity;
                 float _Speed;
-                float _PulseScale;
                 float _DashScale;
-                half  _AmbientGlow;
                 float _CurrentPhase;
                 float _UseExternalPhase;
                 half  _Activity;
@@ -88,9 +84,13 @@ Shader "DesktopAI/HardwareCurrent"
                 OUT.positionHCS = TransformWorldToHClip(posWS);
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
-                OUT.uv = IN.uv;
+                // Wrap time only. The entire packet clears the far end before the next cycle.
+                float clock = lerp(_Time.y * _Speed, _CurrentPhase, step(0.5, _UseExternalPhase));
+                float cycle = frac(clock * lerp(0.68, 1.36, IN.color.a) + IN.color.r);
+                float along = IN.color.g > 0.5 ? IN.uv.z : 1.0 - IN.uv.z;
+                OUT.uv = float3(IN.uv.xy, cycle * 1.55 - 0.10 - along);
                 OUT.fogFactor = ComputeFogFactor(OUT.positionHCS.z);
-                OUT.color = IN.color;
+                OUT.weight = IN.color.b;
                 return OUT;
             }
 
@@ -114,41 +114,14 @@ Shader "DesktopAI/HardwareCurrent"
                 float diffuse = saturate(dot(N, L) * 0.45 + 0.55);
                 half3 baseCol = _BaseColor.rgb * braid * (0.55 + 0.45 * diffuse) + _RimColor.rgb * fresnel * 0.35;
 
-                // Vertex color encodes per-cable phase (r), direction (g), and relative weight (b).
-                float phase = IN.color.r * 19.7;
-                float dir = IN.color.g > 0.5 ? 1.0 : -1.0;
-                float cableWeight = max(0.30, IN.color.b);
-
-                float phaseTime = lerp(_Time.y * _Speed, _CurrentPhase, step(0.5, _UseExternalPhase));
-                float t = phaseTime * dir;
-
-                // Discrete primary electric surge packet: ~84% of cable stays pure dark black,
-                // only the localized travelling bolt illuminates the sleeve.
-                float u1 = frac(IN.uv.x * _PulseScale - t + phase);
-                float bolt1 = smoothstep(0.0, 0.025, u1) * smoothstep(0.18, 0.03, u1);
-                float head1 = exp(-pow((u1 - 0.032) / 0.018, 2.0));
-
-                // Secondary faster high-voltage arc that intensifies with player activity.
-                float u2 = frac(IN.uv.x * (_PulseScale * 1.45) - t * 1.65 + phase * 1.73 + 0.41);
-                float bolt2 = smoothstep(0.0, 0.018, u2) * smoothstep(0.11, 0.022, u2) * (0.28 + 0.72 * _Activity);
-
-                // Crackling lightning-like filament snaking around the cable circumference inside the pulse.
-                float jitter = sin(IN.uv.x * 26.0 - t * 18.0 + phase * 5.0) * 0.14
-                             + sin(IN.uv.x * 57.0 + t * 29.0 + phase * 11.0) * 0.06;
-                float arcPos = frac(IN.uv.x * 0.55 - t * 0.7 + phase * 0.37 + jitter);
-                float vDiff = abs(frac(IN.uv.y - arcPos + 0.5) - 0.5);
-                float filament = smoothstep(0.16, 0.015, vDiff);
-                float crackle = 0.72 + 0.28 * sin(IN.uv.x * 42.0 - t * 24.0 + phase * 7.0);
-
-                float pulseMask = saturate(bolt1 + bolt2);
-                float coreMask = saturate((head1 * 0.95 + bolt1 * 0.65 + bolt2 * 1.1) * (0.35 + 0.85 * filament) * crackle);
-
-                // Strictly zero constant glow unless explicitly tuned via _AmbientGlow.
-                float activityBoost = 0.72 + 0.58 * _Activity;
-                half3 pulseAura = _PulseColor.rgb * (_AmbientGlow + pulseMask * (0.58 + 0.42 * fresnel)) * cableWeight * activityBoost * _GlowIntensity;
-                half3 pulseCore = _SparkColor.rgb * coreMask * (0.45 + 0.55 * ndotv) * cableWeight * activityBoost * _GlowIntensity;
-
-                half3 finalCol = baseCol + pulseAura + pulseCore;
+                float behind = IN.uv.z;
+                float packet = smoothstep(-0.035, 0.0, behind) * (1.0 - smoothstep(0.0, 0.16, behind));
+                float head = 1.0 - smoothstep(0.0, 0.033, abs(behind));
+                float arc = IN.uv.x * 0.55 + 0.12 * sin(IN.uv.x * 26.0 - behind * 40.0);
+                float filament = 1.0 - smoothstep(0.015, 0.16, abs(frac(IN.uv.y - arc + 0.5) - 0.5));
+                half3 aura = _PulseColor.rgb * packet * (0.58 + 0.42 * fresnel);
+                half3 core = _SparkColor.rgb * (head + packet * filament * 0.55) * (0.45 + 0.55 * ndotv);
+                half3 finalCol = baseCol + (aura + core) * IN.weight * (0.72 + 0.58 * _Activity) * _GlowIntensity;
                 finalCol = MixFog(finalCol, IN.fogFactor);
                 return half4(finalCol, 1.0);
             }

@@ -80,6 +80,7 @@ public sealed class DesktopWallStatusTests
         var panel = Panel();
         var ring = panel.Find("Token Ring/Fill").GetComponent<Image>();
         var percentage = panel.Find("Token Ring/Percentage").GetComponent<Text>();
+        var count = panel.Find("Token Count").GetComponent<Text>();
         foreach (var remaining in new[] { 10000, 7500, 5000, 2500, 0, -50, 20000 })
         {
             DesktopTestAccess.Invoke(HudType, "SetTokens", m_Hud, remaining);
@@ -87,6 +88,7 @@ public sealed class DesktopWallStatusTests
             var fraction = Mathf.Clamp01(remaining / 10000f);
             Assert.That(ring.fillAmount, Is.EqualTo(fraction).Within(0.0001f));
             Assert.That(percentage.text, Is.EqualTo(Mathf.RoundToInt(fraction * 100f) + "%"));
+            Assert.That(count.text, Is.EqualTo($"{Mathf.Clamp(remaining, 0, 10000):N0}  /  {10000:N0}"));
             Assert.That(ring.type, Is.EqualTo(Image.Type.Filled));
             Assert.That(ring.fillMethod, Is.EqualTo(Image.FillMethod.Radial360));
             Assert.That(ring.rectTransform.rect.width, Is.EqualTo(ring.rectTransform.rect.height));
@@ -141,6 +143,8 @@ public sealed class DesktopWallStatusTests
                     Assert.That(ringPixels / (float)fullRingPixels, Is.InRange(0.42f, 0.58f));
                 else
                     Assert.That(ringPixels, Is.EqualTo(0), "An empty budget must have no cyan fill.");
+                Assert.That(CountPixels(camera, image, panel.Find("Token Count").GetComponent<RectTransform>(),
+                    color => Mathf.Max(color.r, color.g) > 0.75f), Is.GreaterThan(100), "Budget digits must be visible.");
                 foreach (var label in new[] { "Current Path", "Token Ring/Percentage" })
                     Assert.That(CountPixels(camera, image, panel.Find(label).GetComponent<RectTransform>(),
                         color => Mathf.Min(color.r, Mathf.Min(color.g, color.b)) > 0.7f),

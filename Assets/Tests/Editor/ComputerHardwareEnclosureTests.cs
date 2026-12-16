@@ -2,11 +2,13 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 public sealed class ComputerHardwareEnclosureTests
@@ -71,7 +73,7 @@ public sealed class ComputerHardwareEnclosureTests
 
         var root = (GameObject)EnclosureType.GetProperty("enclosureRoot").GetValue(enclosure);
         var fanCount = (int)EnclosureType.GetProperty("spinningFanCount").GetValue(enclosure);
-        Assert.That(fanCount, Is.GreaterThanOrEqualTo(25), "Should build GPU, server rack, PSU, and ceiling fans.");
+        Assert.That(fanCount, Is.GreaterThanOrEqualTo(25), "Should build GPU, server rack, intake, and ceiling fans.");
 
         var rotor0 = root.transform.Find("Fan Rotor 0");
         var rotor1 = root.transform.Find("Fan Rotor 1");
@@ -95,15 +97,17 @@ public sealed class ComputerHardwareEnclosureTests
         var image = new Texture2D(320, 180, TextureFormat.RGB24, false);
         var previous = RenderTexture.active;
         camera.targetTexture = target;
+        var asyncCompilation = ShaderUtil.allowAsyncCompilation;
+        ShaderUtil.allowAsyncCompilation = false;
 
         try
         {
-            var eyePos = new Vector3(0f, 1.75f, 0f);
+            var eyePos = root.transform.position + Vector3.up * 1.75f;
             var views = new (string label, Vector3 lookDir)[]
             {
                 ("North Motherboard & CPU Temp", new Vector3(0f, 0.25f, 1f)),
-                ("East GPU Wall", new Vector3(1f, 0.22f, 0f)),
-                ("South Fans & Cables", new Vector3(0f, 0.20f, -1f)),
+                ("East Fans & Cables", new Vector3(1f, 0.22f, 0f)),
+                ("South GPU Wall", new Vector3(0f, 0.20f, -1f)),
                 ("West Server & User Orders", new Vector3(-1f, 0.22f, 0f)),
                 ("Overhead Roof Radiator", new Vector3(0f, 1f, 0.08f))
             };
@@ -121,29 +125,145 @@ public sealed class ComputerHardwareEnclosureTests
                 var pixels = image.GetPixels32();
                 var magenta = 0;
                 var glowing = 0;
+                var readable = 0;
                 var luminanceSum = 0.0;
                 for (var i = 0; i < pixels.Length; i++)
                 {
                     var p = pixels[i];
                     if (p.r > 180 && p.b > 180 && p.g < 70)
                         magenta++;
-                    if (p.b > 95 || p.g > 95 || p.r > 120)
+                    var luma = (0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b) / 255.0;
+                    if (luma > 0.40)
                         glowing++;
-                    luminanceSum += (0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b) / 255.0;
+                    if (luma >= 0.045 && luma < 0.23)
+                        readable++;
+                    luminanceSum += luma;
                 }
 
                 var avgLuma = luminanceSum / pixels.Length;
                 Assert.That(magenta, Is.Zero, $"{label} must contain no error-shader magenta pixels.");
-                Assert.That(avgLuma, Is.InRange(0.008, 0.24), $"{label} should look matte black and dark, not washed out.");
-                Assert.That(glowing, Is.GreaterThan(25), $"{label} should display dim fan lights, CPU display, or electric pulses.");
+                Assert.That(avgLuma, Is.InRange(0.06, 0.24), $"{label} should be dim, not black or washed out.");
+                Assert.That(readable, Is.GreaterThan(pixels.Length * 0.4), $"{label} must retain detail on unlit hardware.");
+                Assert.That(glowing, Is.GreaterThan(100), $"{label} must have distinct luminous highlights.");
+
+                if (dir.z > 0.9f)
+                {
+                    var digits = root.transform.Find("CPU Temp Display/CPU Temperature Value");
+                    var center = camera.WorldToScreenPoint(digits.position);
+                    var bright = 0;
+                    for (var y = -4; y <= 4; y++)
+                    for (var x = -8; x <= 8; x++)
+                    {
+                        var p = image.GetPixel(Mathf.RoundToInt(center.x) + x, Mathf.RoundToInt(center.y) + y);
+                        if (p.r > 0.65f && p.g > 0.7f && p.b > 0.7f)
+                            bright++;
+                    }
+                    Assert.That(bright, Is.GreaterThan(8), "The LCD must render the digits, not just its bezel and title.");
+                }
             }
         }
         finally
         {
+            ShaderUtil.allowAsyncCompilation = asyncCompilation;
             RenderTexture.active = previous;
             camera.targetTexture = null;
             target.Release();
             Object.Destroy(target);
+            Object.Destroy(image);
+            Object.Destroy(camera.gameObject);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator LongCablesShowOnePacketThenGoDarkAndRestartIndependently()
+    {
+        yield return new EnterPlayMode();
+        yield return SceneManager.LoadSceneAsync("Assets/Scenes/level one.unity", LoadSceneMode.Single);
+        yield return null;
+
+        var ground = (Component)Object.FindFirstObjectByType(BoundaryType);
+        var chassis = ground.transform.Find("Computer Hardware Enclosure/Static Hardware Chassis").GetComponent<MeshRenderer>();
+        var cable = Array.Find(chassis.sharedMaterials, m => m.shader.name == "DesktopAI/HardwareCurrent");
+        var phase = cable.GetFloat("_CurrentPhase");
+        var activity = cable.GetFloat("_Activity");
+        var layer = chassis.gameObject.layer;
+
+        // Look down between the platform and the PCB to isolate two uninterrupted, room-length leads.
+        const int size = 192;
+        var camera = new GameObject("Cable Render Check").AddComponent<Camera>();
+        camera.enabled = false;
+        camera.cullingMask = 1 << 30;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        camera.orthographic = true;
+        camera.orthographicSize = chassis.bounds.extents.z;
+        camera.nearClipPlane = 0.01f;
+        camera.farClipPlane = 0.98f;
+        var center = chassis.bounds.center;
+        camera.transform.SetPositionAndRotation(new Vector3(center.x, chassis.bounds.min.y + 1f, center.z),
+            Quaternion.LookRotation(Vector3.down, Vector3.forward));
+        var previous = RenderTexture.active;
+        var target = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var image = new Texture2D(size, size, TextureFormat.RGB24, false);
+        var asyncCompilation = ShaderUtil.allowAsyncCompilation;
+        try
+        {
+            ShaderUtil.allowAsyncCompilation = false;
+            chassis.gameObject.layer = 30;
+            camera.targetTexture = target;
+            var starts = new[] { new List<int>(), new List<int>() };
+            var lastHead = new[] { -1, -1 };
+            for (var frame = 0; frame < 40; frame++)
+            {
+                cable.SetFloat("_CurrentPhase", frame * 0.08f);
+                cable.SetFloat("_Activity", frame < 20 ? 0f : 1f);
+                camera.Render();
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+                var pixels = image.GetPixels32();
+                for (var side = 0; side < 2; side++)
+                {
+                    var tail = size;
+                    var head = -1;
+                    for (var y = 0; y < size; y++)
+                    for (var x = side * size / 2; x < (side + 1) * size / 2; x++)
+                    {
+                        var p = pixels[y * size + x];
+                        if (p.b < 90 || p.g < 65)
+                            continue;
+                        tail = Mathf.Min(tail, y);
+                        head = y;
+                        break;
+                    }
+                    // Sample the whole glow envelope, not gaps where the filament curls behind the sleeve.
+                    Assert.That(head - tail, Is.LessThan(size / 4), $"Separated pulses on cable {side} at frame {frame}.");
+                    if (head >= 0 && lastHead[side] >= 0)
+                        Assert.That(head, Is.AtLeast(lastHead[side] - 1), "The head must not wrap while the tail is visible.");
+                    if (head < 0 && lastHead[side] >= 0)
+                        Assert.That(lastHead[side], Is.GreaterThan(size * 0.8f), "The packet must reach the far end.");
+                    if (frame > 0 && head >= 0 && lastHead[side] < 0)
+                    {
+                        Assert.That(head, Is.LessThan(size * 0.2f), "Each packet must enter at the source.");
+                        starts[side].Add(frame);
+                    }
+                    lastHead[side] = head;
+                }
+            }
+            foreach (var times in starts)
+                Assert.That(times.Count, Is.AtLeast(2), "A dark interval must separate successive packets.");
+            Assert.That(starts[0][0], Is.Not.EqualTo(starts[1][0]), "Starts should be staggered.");
+            Assert.That(starts[0][1] - starts[0][0], Is.Not.EqualTo(starts[1][1] - starts[1][0]),
+                "Cables should travel at different rates, not just with a fixed offset.");
+        }
+        finally
+        {
+            ShaderUtil.allowAsyncCompilation = asyncCompilation;
+            cable.SetFloat("_CurrentPhase", phase);
+            cable.SetFloat("_Activity", activity);
+            chassis.gameObject.layer = layer;
+            camera.targetTexture = null;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
             Object.Destroy(image);
             Object.Destroy(camera.gameObject);
         }
@@ -217,6 +337,10 @@ public sealed class ComputerHardwareEnclosureTests
         var root = (GameObject)EnclosureType.GetProperty("enclosureRoot").GetValue(enclosure);
         var cpuDisplay = root.transform.Find("CPU Temp Display");
         Assert.That(cpuDisplay, Is.Not.Null, "North Motherboard CPU should mount a live CPU Temp Display.");
+        Assert.That(root.transform.Find("CPU Action Die"), Is.Null);
+        Assert.That(cpuDisplay.GetComponentsInChildren<Image>(), Is.Empty, "No activity or progress gauges on the chip.");
+        Assert.That(cpuDisplay.GetComponentsInChildren<Text>().Length, Is.EqualTo(2), "Only CPU and its temperature belong here.");
+        Assert.That(cpuDisplay.Find("CPU Header").GetComponent<Text>().text, Is.EqualTo("CPU"));
 
         var rotor = root.transform.Find("Fan Rotor 0");
         Assert.That(rotor, Is.Not.Null);
@@ -228,7 +352,7 @@ public sealed class ComputerHardwareEnclosureTests
         var idleTemp = (float)EnclosureType.GetProperty("cpuTemperatureC").GetValue(enclosure);
         var idleFanMult = (float)EnclosureType.GetProperty("fanSpeedMultiplier").GetValue(enclosure);
         var idleText = (string)EnclosureType.GetProperty("displayedCpuTemperatureText").GetValue(enclosure);
-        Assert.That(idleText, Does.EndWith("°C"));
+        Assert.That(idleText, Is.EqualTo(Mathf.RoundToInt(idleTemp) + "°C"));
         Assert.That(idleTemp, Is.InRange(34f, 41f), "Standing still should keep CPU cool around idle baseline.");
         Assert.That(idleFanMult, Is.LessThan(0.45f), "Fans should turn slowly while the player stands still.");
 
@@ -282,7 +406,7 @@ public sealed class ComputerHardwareEnclosureTests
         Assert.That(activeTemp, Is.GreaterThan(idleTemp + 4f), "Player actions should raise CPU temperature.");
         Assert.That(activeFanMult, Is.GreaterThan(idleFanMult * 1.5f), "Player actions should ramp fan speed multiplier.");
         Assert.That(activeDegPerSec, Is.GreaterThan(idleDegPerSec * 1.35f), "Physical fan rotors should spin measurably faster when active.");
-        Assert.That(activeText, Is.Not.EqualTo(idleText), "Live CPU Temp Display text should update as temperature rises.");
+        Assert.That(activeText, Is.EqualTo(Mathf.RoundToInt(activeTemp) + "°C"), "The LCD should track the live temperature.");
 
         // Stand still again and confirm CPU cools and fans throttle back down.
         var coolDeadline = Time.unscaledTime + 1.8f;
@@ -311,14 +435,22 @@ public sealed class ComputerHardwareEnclosureTests
         Assert.That(enclosure, Is.Not.Null, $"{context}: AdaptivePlaneBoundary should attach ComputerHardwareEnclosure.");
         var root = (GameObject)EnclosureType.GetProperty("enclosureRoot").GetValue(enclosure);
         Assert.That(root, Is.Not.Null, $"{context}: Enclosure root should exist.");
-        Assert.That(root.transform.Find("CPU Temp Display"), Is.Not.Null, $"{context}: North CPU should have a temperature display.");
+        var cpu = root.transform.Find("CPU Temp Display");
+        var gpu = root.transform.Find("GPU Edge Lettering");
+        Assert.That(cpu.localPosition.z, Is.Positive, $"{context}: CPU should be on the north wall.");
+        Assert.That(gpu.localPosition.z, Is.Negative, $"{context}: GPU should be on the south wall.");
+        Assert.That(Vector3.Dot(cpu.forward, gpu.forward), Is.LessThan(-0.99f), "GPU and motherboard must face each other.");
+        Assert.That(root.transform.Find("Fan Optical LED Halos").GetComponent<Renderer>().bounds.min.z,
+            Is.GreaterThan(gpu.position.z + 0.5f), "GPU fans must have no LED rings.");
         Assert.That(root.GetComponentsInChildren<Collider>(), Is.Empty, $"{context}: Enclosure must not add colliders.");
 
         var renderers = root.GetComponentsInChildren<MeshRenderer>();
-        Assert.That(renderers.Length, Is.GreaterThanOrEqualTo(28), $"{context}: Should render static chassis, CPU, fan halos, and spinning rotors.");
+        Assert.That(renderers.Length, Is.GreaterThanOrEqualTo(28), $"{context}: Should render chassis, fan halos, and spinning rotors.");
 
         var foundShaders = new HashSet<string>();
         var bounds = renderers[0].bounds;
+        var gpuFans = 0;
+        var intakeFans = new int[2];
         foreach (var renderer in renderers)
         {
             Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), context);
@@ -330,10 +462,21 @@ public sealed class ComputerHardwareEnclosureTests
                 Assert.That(mat.shader.name, Is.Not.EqualTo("Hidden/InternalErrorShader"), $"{context}: Shader error on {mat.name}");
                 foundShaders.Add(mat.shader.name);
             }
+            if (!renderer.name.StartsWith("Fan Rotor ", StringComparison.Ordinal))
+                continue;
+            var isGpu = Vector3.Dot(renderer.transform.forward, ground.transform.forward) > 0.99f;
+            Assert.That(renderer.sharedMaterial.IsKeywordEnabled("_EMISSION"), Is.EqualTo(!isGpu),
+                $"{context}: Only GPU rotors should have unlit blades.");
+            if (isGpu)
+                gpuFans++;
+            if (Vector3.Dot(renderer.transform.forward, -ground.transform.right) > 0.99f)
+                intakeFans[renderer.transform.localPosition.z < 0f ? 0 : 1]++;
         }
 
+        Assert.That(gpuFans, Is.EqualTo(3));
+        Assert.That(intakeFans, Is.EqualTo(new[] { 3, 3 }), "Two vertical intake stacks should flank the east cable run.");
         Assert.That(foundShaders, Does.Contain("DesktopAI/HardwareCurrent"), context);
-        Assert.That(foundShaders, Does.Contain("DesktopAI/HardwareCpuCore"), context);
+        Assert.That(foundShaders, Does.Contain("DesktopAI/HardwareInlay"), context);
         Assert.That(foundShaders, Does.Contain("DesktopAI/HardwareFanGlow"), context);
         Assert.That(foundShaders, Does.Contain("DesktopAI/HardwareServerLeds"), context);
 

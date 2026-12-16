@@ -5,13 +5,9 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Encloses any playable desktop or nested folder floor inside a matte-black, animated
-/// computer chassis interior with four dedicated walls:
-/// - North (+Z): ATX Motherboard + circular AIO CPU temperature LCD
-/// - East  (+X): Colossal horizontal triple-fan flagship GPU
-/// - South (-Z): Interlocking case fans & dark stealth cable-management looms
-/// - West  (-X): Matte-black server rack components framing the User Orders display
-/// Plus an overhead 3-fan radiator roof and dynamic CPU temperature / fan speed driven by player actions.
+/// Surrounds the desktop and nested folders with a PC case. The north motherboard faces
+/// the south GPU, and the west status console faces the east intake fans and power looms.
+/// Player activity drives the temperature display, fan speeds and cable currents.
 /// </summary>
 [ExecuteAlways]
 [DisallowMultipleComponent]
@@ -29,7 +25,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     const int SubAccentSubtle = 5;
     const int SubCurrentCable = 6;
     const int SubCurrentPatch = 7;
-    const int SubCurrentRam = 8;
+    const int SubInlay = 8;
     const int SubServerLeds = 9;
     const int StaticSubmeshCount = 10;
 
@@ -45,8 +41,12 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     static readonly int CurrentPhaseProp = Shader.PropertyToID("_CurrentPhase");
     static readonly int UseExternalPhaseProp = Shader.PropertyToID("_UseExternalPhase");
     static readonly int ActivityProp = Shader.PropertyToID("_Activity");
-    static readonly int CorePhaseProp = Shader.PropertyToID("_CorePhase");
     static readonly int IntensityProp = Shader.PropertyToID("_Intensity");
+
+    static readonly Color32 Cyan = new(10, 196, 255, 235);
+    static readonly Color32 Blue = new(28, 65, 255, 235);
+    static readonly Color32 Violet = new(109, 35, 255, 235);
+    static readonly Color32 Pink = new(255, 32, 112, 235);
 
     readonly struct WallFrame
     {
@@ -84,28 +84,21 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     MeshFilter m_FloorFilter;
     GameObject m_Root;
     Mesh m_StaticMesh;
-    Mesh m_CpuMesh;
     Mesh m_FanGlowMesh;
     Mesh m_LargeRotorMesh;
     Mesh m_SmallRotorMesh;
     Texture2D m_PcbTex;
     Texture2D m_BrushedTex;
-    Texture2D m_CpuTex;
+    Texture2D m_BladeLightTex;
     Material[] m_StaticMaterials;
     Material m_CableMat;
     Material m_PatchMat;
-    Material m_RamMat;
     Material m_FanBladeMat;
-    Material m_CpuMat;
+    Material m_GpuBladeMat;
     Material m_FanGlowMat;
 
-    // Live CPU temperature LCD widgets on the Motherboard wall.
-    Canvas m_CpuTempCanvas;
-    Image m_CpuTempRingFill;
     Text m_CpuTempText;
-    Text m_CpuStatusText;
     int m_LastDisplayedTempInt = int.MinValue;
-    int m_LastDisplayedRpmBucket = int.MinValue;
 
     // Dynamic player-action thermal & fan telemetry.
     float m_CpuTemperatureC = 36f;
@@ -113,7 +106,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     float m_SmoothedLoad;
     float m_TransientBurst;
     float m_CurrentPhase;
-    float m_CpuCorePhase;
+    int m_CableIndex;
     bool m_HasCameraSample;
     Vector3 m_LastCameraPos;
     Quaternion m_LastCameraRot;
@@ -185,7 +178,6 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         m_LastPath = null;
         m_WasTransitioning = false;
         m_LastDisplayedTempInt = int.MinValue;
-        m_LastDisplayedRpmBucket = int.MinValue;
     }
 
     void Update()
@@ -265,7 +257,11 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         if (m_CachedHud != null)
         {
             if (m_LastTokens != int.MinValue && m_CachedHud.tokens != m_LastTokens)
-                m_TransientBurst = Mathf.Clamp01(m_TransientBurst + 0.30f);
+            {
+                // The countdown spends tokens continuously. Weight the burst by budget delta, not tick count.
+                var budgetDelta = Mathf.Abs(m_CachedHud.tokens - m_LastTokens) / (float)DesktopGameHud.TokenCapacity;
+                RegisterPlayerAction(Mathf.Min(0.30f, budgetDelta * 10f));
+            }
             if (m_LastObjectiveVersion != int.MinValue && m_CachedHud.objectiveVersion != m_LastObjectiveVersion)
                 m_TransientBurst = Mathf.Clamp01(m_TransientBurst + 0.45f);
             m_LastTokens = m_CachedHud.tokens;
@@ -286,8 +282,8 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             m_WasTransitioning = m_CachedNavigator.isTransitioning;
         }
 
-        m_TransientBurst *= Mathf.Exp(-dt / 2.6f);
-        if (m_TransientBurst < 0.002f)
+        m_TransientBurst *= Mathf.Exp(-dt / 0.4f);
+        if (m_TransientBurst < 0.0001f)
             m_TransientBurst = 0f;
 
         var targetLoad = Mathf.Clamp01(motionLoad + grabLoad + m_TransientBurst);
@@ -300,9 +296,8 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         m_CpuTemperatureC = Mathf.MoveTowards(m_CpuTemperatureC, targetTemp, tempRate * dt);
         m_FanSpeedMultiplier = ComputeFanMultiplier(m_CpuTemperatureC);
 
-        // Smoothly advance shader phases so electricity & CPU traces accelerate without jumping.
-        m_CurrentPhase += dt * Mathf.Lerp(0.42f, 2.25f, m_SmoothedLoad);
-        m_CpuCorePhase += dt * Mathf.Lerp(0.32f, 1.85f, m_SmoothedLoad);
+        // Integrate speed rather than rescaling elapsed time when the load changes.
+        m_CurrentPhase += dt * Mathf.Lerp(0.30f, 0.62f, m_SmoothedLoad);
         ApplyDynamicShaderState();
         RefreshCpuTemperatureDisplay();
     }
@@ -318,20 +313,9 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     {
         UpdateCableMaterial(m_CableMat, 1f);
         UpdateCableMaterial(m_PatchMat, 0.78f);
-        UpdateCableMaterial(m_RamMat, 0.52f);
-
-        if (m_CpuMat != null)
-        {
-            SetFloat(m_CpuMat, UseExternalPhaseProp, 1f);
-            SetFloat(m_CpuMat, CorePhaseProp, m_CpuCorePhase);
-            SetFloat(m_CpuMat, IntensityProp, Mathf.Lerp(0.32f, 0.85f, m_SmoothedLoad));
-        }
 
         if (m_FanGlowMat != null)
-        {
-            // Keep fan lighting dim at all times, warming subtly under heavier player load.
-            SetFloat(m_FanGlowMat, IntensityProp, Mathf.Lerp(0.24f, 0.44f, m_SmoothedLoad));
-        }
+            SetFloat(m_FanGlowMat, IntensityProp, Mathf.Lerp(0.52f, 0.74f, m_SmoothedLoad));
     }
 
     void UpdateCableMaterial(Material mat, float phaseScale)
@@ -345,42 +329,11 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
 
     void RefreshCpuTemperatureDisplay()
     {
-        if (m_CpuTempText == null || m_CpuTempRingFill == null || m_CpuStatusText == null)
-            return;
-
         var tempInt = Mathf.RoundToInt(m_CpuTemperatureC);
-        var rpm = Mathf.RoundToInt(Mathf.Lerp(540f, 2680f,
-            Mathf.InverseLerp(IdleFanMultiplier, MaxFanMultiplier, m_FanSpeedMultiplier)));
-        var rpmBucket = (rpm / 20) * 20;
-
-        if (tempInt != m_LastDisplayedTempInt)
-        {
-            m_LastDisplayedTempInt = tempInt;
-            m_CpuTempText.text = tempInt + "°C";
-        }
-
-        var fill = Mathf.Clamp01(Mathf.InverseLerp(24f, 92f, m_CpuTemperatureC));
-        m_CpuTempRingFill.fillAmount = fill;
-        m_CpuTempRingFill.color = TemperatureAccentColor(m_CpuTemperatureC);
-
-        if (rpmBucket != m_LastDisplayedRpmBucket)
-        {
-            m_LastDisplayedRpmBucket = rpmBucket;
-            var state = m_CpuTemperatureC < 43f ? "IDLE" : (m_CpuTemperatureC < 64f ? "ACTIVE" : "BOOST");
-            m_CpuStatusText.text = $"{state}  ·  {rpmBucket} RPM";
-        }
-    }
-
-    static Color TemperatureAccentColor(float tempC)
-    {
-        if (tempC < 52f)
-            return Color.Lerp(new Color(0.18f, 0.62f, 0.88f, 0.82f), new Color(0.26f, 0.84f, 0.96f, 0.88f),
-                Mathf.InverseLerp(34f, 52f, tempC));
-        if (tempC < 70f)
-            return Color.Lerp(new Color(0.26f, 0.84f, 0.96f, 0.88f), new Color(0.96f, 0.64f, 0.18f, 0.92f),
-                Mathf.InverseLerp(52f, 70f, tempC));
-        return Color.Lerp(new Color(0.96f, 0.64f, 0.18f, 0.92f), new Color(0.96f, 0.28f, 0.22f, 0.95f),
-            Mathf.InverseLerp(70f, 84f, tempC));
+        if (m_CpuTempText == null || tempInt == m_LastDisplayedTempInt)
+            return;
+        m_LastDisplayedTempInt = tempInt;
+        m_CpuTempText.text = tempInt + "°C";
     }
 
     void LateUpdate()
@@ -433,26 +386,24 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         m_SavedFogDensity = RenderSettings.fogDensity;
         m_SavedReflectionIntensity = RenderSettings.reflectionIntensity;
 
-        // Keep RenderSettings.skybox untouched to preserve existing scene/navigation contracts,
-        // while using neutral obsidian ambient lighting and near-zero skybox reflections so black
-        // hardware stays truly black rather than washed out in blue.
+        // A low, cool fill keeps the backs of the fans readable without flooding the play space.
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.022f, 0.026f, 0.034f);
-        RenderSettings.ambientEquatorColor = new Color(0.012f, 0.014f, 0.018f);
-        RenderSettings.ambientGroundColor = new Color(0.006f, 0.007f, 0.009f);
-        RenderSettings.reflectionIntensity = 0.06f;
+        RenderSettings.ambientSkyColor = new Color(0.14f, 0.20f, 0.26f);
+        RenderSettings.ambientEquatorColor = new Color(0.085f, 0.13f, 0.17f);
+        RenderSettings.ambientGroundColor = new Color(0.05f, 0.074f, 0.10f);
+        RenderSettings.reflectionIntensity = 0.09f;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogColor = new Color(0.005f, 0.006f, 0.009f);
-        RenderSettings.fogDensity = 0.009f;
+        RenderSettings.fogColor = new Color(0.025f, 0.05f, 0.075f);
+        RenderSettings.fogDensity = 0.014f;
 
         m_ModifiedLight = FindMainDirectionalLight(active);
         if (m_ModifiedLight != null)
         {
             m_SavedLightColor = m_ModifiedLight.color;
             m_SavedLightIntensity = m_ModifiedLight.intensity;
-            m_ModifiedLight.color = new Color(0.76f, 0.82f, 0.90f);
-            m_ModifiedLight.intensity = 0.42f;
+            m_ModifiedLight.color = new Color(0.72f, 0.86f, 1f);
+            m_ModifiedLight.intensity = 0.30f;
         }
 
         m_HasSavedLighting = true;
@@ -557,9 +508,9 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         m_SmallRotorMesh = ComputerHardwareGeometry.BuildFanRotorMesh(7, 1f, 0.28f, 0.22f);
 
         var staticBuilder = new ComputerHardwareGeometry.MeshBuilder(StaticSubmeshCount);
-        var cpuBuilder = new ComputerHardwareGeometry.MeshBuilder(1);
         var fanGlowBuilder = new ComputerHardwareGeometry.MeshBuilder(1);
         var fans = new List<FanSpin>(32);
+        m_CableIndex = 0;
 
         var north = new WallFrame(new Vector3(0f, 0f, halfD), Vector3.right, Vector3.up, Vector3.back, innerW, height);
         var east = new WallFrame(new Vector3(halfW, 0f, 0f), Vector3.back, Vector3.up, Vector3.left, innerD, height);
@@ -567,23 +518,20 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         var west = new WallFrame(new Vector3(-halfW, 0f, 0f), Vector3.forward, Vector3.up, Vector3.right, innerD, height);
 
         BuildShellAndColumns(staticBuilder, halfW, halfD, height);
-        BuildNorthMotherboardWall(staticBuilder, cpuBuilder, north);
-        BuildEastGpuWall(staticBuilder, fanGlowBuilder, fans, east);
-        BuildSouthFansAndCablesWall(staticBuilder, fanGlowBuilder, fans, south);
+        BuildNorthMotherboardWall(staticBuilder, north);
+        BuildSouthGpuWall(staticBuilder, fanGlowBuilder, fans, south);
+        BuildEastFansAndCablesWall(staticBuilder, fanGlowBuilder, fans, east);
         BuildWestServerOrdersWall(staticBuilder, fanGlowBuilder, fans, west);
         BuildCeilingRadiatorAndCables(staticBuilder, fanGlowBuilder, fans, innerW, innerD, height);
 
         m_StaticMesh = staticBuilder.ToMesh("PC Interior Static Hardware");
-        m_CpuMesh = cpuBuilder.ToMesh("PC Interior CPU Core");
         m_FanGlowMesh = fanGlowBuilder.ToMesh("PC Interior Fan LED Halos");
         m_Fans = fans.ToArray();
 
         CreateMeshChild("Static Hardware Chassis", m_StaticMesh, m_StaticMaterials);
-        CreateMeshChild("CPU Action Die", m_CpuMesh, new[] { m_CpuMat });
         CreateMeshChild("Fan Optical LED Halos", m_FanGlowMesh, new[] { m_FanGlowMat });
 
         m_LastDisplayedTempInt = int.MinValue;
-        m_LastDisplayedRpmBucket = int.MinValue;
         ApplyDynamicShaderState();
         RefreshCpuTemperatureDisplay();
 
@@ -616,102 +564,82 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             return false;
         }
 
-        var currentShader = LoadCustomShader("Shaders/DesktopHardwareCurrent", "DesktopAI/HardwareCurrent", unlit);
-        var cpuShader = LoadCustomShader("Shaders/DesktopHardwareCpuCore", "DesktopAI/HardwareCpuCore", unlit);
-        var fanGlowShader = LoadCustomShader("Shaders/DesktopHardwareFanGlow", "DesktopAI/HardwareFanGlow", unlit);
-        var serverLedsShader = LoadCustomShader("Shaders/DesktopHardwareServerLeds", "DesktopAI/HardwareServerLeds", unlit);
+        var currentShader = Resources.Load<Shader>("Shaders/DesktopHardwareCurrent");
+        var inlayShader = Resources.Load<Shader>("Shaders/DesktopHardwareInlay");
+        var fanGlowShader = Resources.Load<Shader>("Shaders/DesktopHardwareFanGlow");
+        var serverLedsShader = Resources.Load<Shader>("Shaders/DesktopHardwareServerLeds");
+        if (currentShader == null || inlayShader == null || fanGlowShader == null || serverLedsShader == null)
+        {
+            Debug.LogError("ComputerHardwareEnclosure requires the current, inlay, fan glow and server LED shaders in Resources/Shaders.", this);
+            enabled = false;
+            return false;
+        }
 
         m_PcbTex = ComputerHardwareGeometry.CreatePcbTexture(512);
         m_BrushedTex = ComputerHardwareGeometry.CreateBrushedMetalTexture(256);
-        m_CpuTex = ComputerHardwareGeometry.CreateCpuCircuitTexture(512);
+        m_BladeLightTex = ComputerHardwareGeometry.CreateBladeLightTexture();
 
-        // Deep matte-black motherboard PCB & anodized chassis palette (Photo 1 & Photo 2).
-        var matPcb = LitMaterial(lit, "Hardware Matte Black PCB", new Color(0.68f, 0.70f, 0.74f), 0.20f, 0.26f, m_PcbTex);
-        EnableEmission(matPcb, new Color(0.002f, 0.003f, 0.004f));
+        var matPcb = LitMaterial(lit, "Hardware Matte Black PCB", Color.white, 0.20f, 0.26f, m_PcbTex);
+        matPcb.SetTexture("_EmissionMap", m_PcbTex);
+        EnableEmission(matPcb, new Color(0.15f, 0.21f, 0.27f));
 
-        var matChassisDark = LitMaterial(lit, "Hardware Matte Black Chassis", new Color(0.018f, 0.020f, 0.024f), 0.45f, 0.34f, m_BrushedTex);
-        EnableEmission(matChassisDark, new Color(0.001f, 0.0015f, 0.002f));
+        var matChassisDark = LitMaterial(lit, "Hardware Matte Black Chassis", new Color(0.13f, 0.16f, 0.19f), 0.36f, 0.34f, m_BrushedTex);
+        EnableEmission(matChassisDark, new Color(0.0035f, 0.0055f, 0.0085f));
 
-        var matHeatsinkBlack = LitMaterial(lit, "Hardware Anodized Black Heatsink", new Color(0.044f, 0.048f, 0.056f), 0.70f, 0.48f, m_BrushedTex);
-        EnableEmission(matHeatsinkBlack, new Color(0.003f, 0.0035f, 0.0045f));
+        var matHeatsinkBlack = LitMaterial(lit, "Hardware Anodized Black Heatsink", new Color(0.235f, 0.26f, 0.31f), 0.58f, 0.46f, m_BrushedTex);
+        EnableEmission(matHeatsinkBlack, new Color(0.009f, 0.013f, 0.020f));
 
-        var matMetalGunmetal = LitMaterial(lit, "Hardware Machined Gunmetal", new Color(0.15f, 0.165f, 0.185f), 0.84f, 0.58f, m_BrushedTex);
-        EnableEmission(matMetalGunmetal, new Color(0.006f, 0.007f, 0.009f));
+        var matMetalGunmetal = LitMaterial(lit, "Hardware Machined Gunmetal", new Color(0.48f, 0.52f, 0.58f), 0.72f, 0.56f, m_BrushedTex);
+        EnableEmission(matMetalGunmetal, new Color(0.029f, 0.040f, 0.058f));
 
         var matAccentDim = UnlitMaterial(unlit, "Hardware Dim Accent Line", new Color(0.08f, 0.28f, 0.44f));
-        var matAccentSubtle = UnlitMaterial(unlit, "Hardware Subtle Cyan Accent", new Color(0.14f, 0.52f, 0.72f));
+        var matAccentSubtle = UnlitMaterial(unlit, "Hardware Ice Blue Bezel", new Color(0.62f, 0.83f, 1f));
+        var matInlay = new Material(inlayShader) { name = "Hardware RGB Inlays", hideFlags = HideFlags.HideAndDontSave };
 
         // Dark matte-black braided cables: zero constant base glow; only travelling electricity is luminous.
         m_CableMat = new Material(currentShader) { name = "Hardware Dark Power Cable", hideFlags = HideFlags.HideAndDontSave };
-        SetColor(m_CableMat, "_BaseColor", new Color(0.012f, 0.014f, 0.018f, 1f));
-        SetColor(m_CableMat, "_RimColor", new Color(0.030f, 0.036f, 0.044f, 1f));
+        SetColor(m_CableMat, "_BaseColor", new Color(0.115f, 0.14f, 0.18f, 1f));
+        SetColor(m_CableMat, "_RimColor", new Color(0.20f, 0.27f, 0.36f, 1f));
         SetColor(m_CableMat, "_PulseColor", new Color(0.14f, 0.76f, 1f, 1f));
         SetColor(m_CableMat, "_SparkColor", new Color(0.84f, 0.98f, 1f, 1f));
         SetFloat(m_CableMat, "_GlowIntensity", 1.15f);
         SetFloat(m_CableMat, "_Speed", 0.78f);
-        SetFloat(m_CableMat, "_PulseScale", 0.26f);
         SetFloat(m_CableMat, "_DashScale", 18.0f);
-        SetFloat(m_CableMat, "_AmbientGlow", 0.0f);
 
         m_PatchMat = new Material(currentShader) { name = "Hardware Dark Patch & AIO Sleeve", hideFlags = HideFlags.HideAndDontSave };
-        SetColor(m_PatchMat, "_BaseColor", new Color(0.014f, 0.016f, 0.020f, 1f));
-        SetColor(m_PatchMat, "_RimColor", new Color(0.032f, 0.038f, 0.046f, 1f));
+        SetColor(m_PatchMat, "_BaseColor", new Color(0.135f, 0.16f, 0.20f, 1f));
+        SetColor(m_PatchMat, "_RimColor", new Color(0.23f, 0.31f, 0.40f, 1f));
         SetColor(m_PatchMat, "_PulseColor", new Color(0.14f, 0.72f, 0.96f, 1f));
         SetColor(m_PatchMat, "_SparkColor", new Color(0.78f, 0.96f, 1f, 1f));
         SetFloat(m_PatchMat, "_GlowIntensity", 0.88f);
         SetFloat(m_PatchMat, "_Speed", 0.62f);
-        SetFloat(m_PatchMat, "_PulseScale", 0.38f);
         SetFloat(m_PatchMat, "_DashScale", 22.0f);
-        SetFloat(m_PatchMat, "_AmbientGlow", 0.0f);
-
-        m_RamMat = new Material(currentShader) { name = "Hardware Dark RAM Bus Spine", hideFlags = HideFlags.HideAndDontSave };
-        SetColor(m_RamMat, "_BaseColor", new Color(0.018f, 0.020f, 0.026f, 1f));
-        SetColor(m_RamMat, "_RimColor", new Color(0.040f, 0.052f, 0.068f, 1f));
-        SetColor(m_RamMat, "_PulseColor", new Color(0.14f, 0.62f, 0.88f, 1f));
-        SetColor(m_RamMat, "_SparkColor", new Color(0.70f, 0.92f, 1f, 1f));
-        SetFloat(m_RamMat, "_GlowIntensity", 0.58f);
-        SetFloat(m_RamMat, "_Speed", 0.45f);
-        SetFloat(m_RamMat, "_PulseScale", 0.42f);
-        SetFloat(m_RamMat, "_DashScale", 16.0f);
-        SetFloat(m_RamMat, "_AmbientGlow", 0.03f);
 
         var matServerLeds = new Material(serverLedsShader) { name = "Hardware Server LED Matrix", hideFlags = HideFlags.HideAndDontSave };
-        SetColor(matServerLeds, "_PanelColor", new Color(0.014f, 0.016f, 0.020f, 1f));
-        SetFloat(matServerLeds, "_Columns", 26f);
+        SetColor(matServerLeds, "_PanelColor", new Color(0.07f, 0.09f, 0.12f, 1f));
+        SetFloat(matServerLeds, "_Columns", 12f);
         SetFloat(matServerLeds, "_Rows", 4f);
-        SetFloat(matServerLeds, "_Intensity", 0.58f);
+        SetFloat(matServerLeds, "_Intensity", 0.96f);
 
         m_StaticMaterials = new[]
         {
             matPcb, matChassisDark, matHeatsinkBlack, matMetalGunmetal,
             matAccentDim, matAccentSubtle, m_CableMat, m_PatchMat,
-            m_RamMat, matServerLeds
+            matInlay, matServerLeds
         };
 
-        m_FanBladeMat = LitMaterial(lit, "Hardware Matte Black Fan Blades", new Color(0.028f, 0.032f, 0.038f), 0.50f, 0.48f, m_BrushedTex);
-        EnableEmission(m_FanBladeMat, new Color(0.002f, 0.003f, 0.004f));
+        m_GpuBladeMat = LitMaterial(lit, "Hardware Satin GPU Blades", new Color(0.32f, 0.35f, 0.41f), 0.28f, 0.53f, m_BrushedTex);
+        m_FanBladeMat = LitMaterial(lit, "Hardware Edge Lit Blades", new Color(0.15f, 0.20f, 0.28f), 0.28f, 0.44f, m_BrushedTex);
+        m_FanBladeMat.SetTexture("_EmissionMap", m_BladeLightTex);
+        EnableEmission(m_FanBladeMat, Color.white);
 
-        m_CpuMat = new Material(cpuShader) { name = "Hardware CPU Socket Traces", hideFlags = HideFlags.HideAndDontSave };
-        if (m_CpuMat.HasProperty("_MainTex"))
-            m_CpuMat.SetTexture("_MainTex", m_CpuTex);
-        SetFloat(m_CpuMat, "_Intensity", 0.45f);
-        SetFloat(m_CpuMat, "_Speed", 0.55f);
-
-        // Dim perimeter LED ring for black case / GPU / radiator fans (Photo 2 aesthetic).
-        m_FanGlowMat = new Material(fanGlowShader) { name = "Hardware Dim Fan Perimeter Ring", hideFlags = HideFlags.HideAndDontSave };
+        m_FanGlowMat = new Material(fanGlowShader) { name = "Hardware Fan Perimeter Ring", hideFlags = HideFlags.HideAndDontSave };
         SetColor(m_FanGlowMat, "_GlowColor", new Color(0.14f, 0.58f, 0.94f, 1f));
         SetColor(m_FanGlowMat, "_HotspotColor", new Color(0.56f, 0.86f, 1f, 1f));
-        SetFloat(m_FanGlowMat, "_Intensity", 0.30f);
         SetFloat(m_FanGlowMat, "_DiodeCount", 8f);
-        SetFloat(m_FanGlowMat, "_RingRadius", 0.88f);
+        SetFloat(m_FanGlowMat, "_RingRadius", 0.93f);
 
         return true;
-    }
-
-    static Shader LoadCustomShader(string resourcePath, string shaderName, Shader fallback)
-    {
-        var shader = Resources.Load<Shader>(resourcePath) ?? Shader.Find(shaderName);
-        return shader != null ? shader : fallback;
     }
 
     static Material LitMaterial(Shader lit, string name, Color color, float metallic, float smoothness, Texture2D map)
@@ -789,7 +717,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
                 new Vector3(i * halfW * 0.55f, -SubFloorDepth + 0.16f, -halfD + 0.3f),
                 new Vector3(i * halfW * 0.55f, -SubFloorDepth + 0.16f, halfD - 0.3f)
             };
-            b.AddTube(SubCurrentCable, path, 0.10f, 8, CableTag(0.2f + i * 0.3f, true, 0.75f));
+            b.AddTube(SubCurrentCable, path, 0.10f, 8, CableTag(true, 0.75f));
         }
 
         // 4 monumental beveled matte-black steel case corner columns.
@@ -820,15 +748,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         b.AddBox(SubChassisDark, new Vector3(-halfW + 0.12f, -0.35f, 0f), new Vector3(0.24f, 0.7f, d), Quaternion.identity, 0.4f);
     }
 
-    /// <summary>
-    /// North Wall (+Z): Dedicated Matte-Black ATX Motherboard Wall (inspired by Photo 1 ASUS ROG
-    /// Strix + Photo 2 circular CPU LCD cooler) — sculpted I/O armor shroud, finned VRM heatsinks,
-    /// CPU socket with live circular CPU Temperature LCD display and curving dark braided AIO tubes,
-    /// 4 vertical black DDR5 RAM DIMMs, 3 reinforced PCIe slots, angled M.2/chipset armor plates,
-    /// 24-pin ATX dark power loom, audio capacitors, and CMOS coin cell.
-    /// </summary>
-    void BuildNorthMotherboardWall(ComputerHardwareGeometry.MeshBuilder b,
-        ComputerHardwareGeometry.MeshBuilder cpuBuilder, WallFrame w)
+    void BuildNorthMotherboardWall(ComputerHardwareGeometry.MeshBuilder b, WallFrame w)
     {
         var s = Mathf.Min(w.width / 15.7f, w.height / 9.75f);
         var rot = w.Rotation;
@@ -837,22 +757,24 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         b.AddBox(SubChassisDark, w.Point(0f, w.height - 0.30f, 0.14f), new Vector3(w.width - 1.2f, 0.44f, 0.28f), rot, 0.4f);
         b.AddBox(SubChassisDark, w.Point(0f, 0.24f, 0.14f), new Vector3(w.width - 1.2f, 0.44f, 0.28f), rot, 0.4f);
 
-        // TOP-LEFT: Sculpted Matte-Black I/O Armor Shroud (Photo 1 signature angled hood).
+        // I/O armor and illuminated diagonal cutouts.
         var ioX = -4.95f * s;
         var ioY = 6.95f * s;
         b.AddBox(SubChassisDark, w.Point(ioX, ioY, 0.24f), new Vector3(2.25f * s, 3.85f * s, 0.48f), rot, 0.4f);
         b.AddBox(SubHeatsinkBlack, w.Point(ioX + 0.18f * s, ioY + 0.08f * s, 0.49f),
             new Vector3(1.88f * s, 3.25f * s, 0.08f), rot, 0.6f);
-        // Machined diagonal bevel ribs across the I/O cover.
-        var diagRot = rot * Quaternion.Euler(0f, 0f, -32f);
-        for (var rib = -2; rib <= 2; rib++)
+        b.AddRogInlay(SubInlay, w.Point(ioX + 0.12f * s, ioY + 0.52f * s, 0.54f),
+            w.right, w.up, w.inward, 1.48f * s, Cyan, Violet);
+        var diagRot = rot * Quaternion.Euler(0f, 0f, 24f);
+        for (var rib = 0; rib < 4; rib++)
         {
-            b.AddBox(SubChassisDark, w.Point(ioX + 0.15f * s, ioY + rib * 0.48f * s, 0.54f),
+            b.AddBox(SubChassisDark, w.Point(ioX + 0.15f * s, (5.77f + rib * 0.20f) * s, 0.54f),
                 new Vector3(1.55f * s, 0.10f * s, 0.04f), diagRot, 0.8f);
         }
-        // Very subtle thin dim accent hairline along the inner I/O shroud edge.
-        b.AddBox(SubAccentDim, w.Point(ioX + 1.06f * s, ioY, 0.50f),
-            new Vector3(0.04f * s, 2.85f * s, 0.03f), rot, 1f);
+        b.AddLightStrip(SubInlay, w.Point(-5.60f * s, 6.78f * s, 0.57f), w.Point(-4.10f * s, 6.11f * s, 0.57f),
+            w.inward, 0.065f * s, Cyan, Violet);
+        b.AddLightStrip(SubInlay, w.Point(-5.60f * s, 6.51f * s, 0.57f), w.Point(-4.50f * s, 6.02f * s, 0.57f),
+            w.inward, 0.035f * s, Blue, Pink);
 
         // TOP & LEFT VRM HEATSINKS: Heavy matte-black anodized aluminum fin blocks (Photo 1!).
         b.AddBox(SubHeatsinkBlack, w.Point(-0.55f * s, 8.28f * s, 0.24f), new Vector3(5.35f * s, 1.18f * s, 0.46f), rot, 0.5f);
@@ -889,7 +811,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             b.AddCylinder(SubMetalGunmetal, capPos + w.inward * 0.22f, w.inward, 0.105f * s, 0.05f, 10, false, true);
         }
 
-        // CENTER HERO: CPU SOCKET + CIRCULAR AIO COOLER WITH LIVE TEMPERATURE LCD (Photo 1 + Photo 2!).
+        // The chip, socket and retention arm are static. Only the LCD changes with load.
         var cpuX = 0.05f * s;
         var cpuY = 5.72f * s;
         var socketSize = 3.50f * s;
@@ -903,8 +825,16 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         b.AddBox(SubMetalGunmetal, w.Point(cpuX - socketSize * 0.47f, cpuY, 0.19f), new Vector3(0.11f * s, socketSize * 0.92f, 0.06f), rot, 0.7f);
         b.AddBox(SubMetalGunmetal, w.Point(cpuX + socketSize * 0.47f, cpuY, 0.19f), new Vector3(0.11f * s, socketSize * 0.92f, 0.06f), rot, 0.7f);
 
-        // Subtle dark animated CPU circuit trace field peeking from beneath the circular AIO cooler block.
-        cpuBuilder.AddQuad(0, w.Point(cpuX, cpuY, 0.19f), w.right, w.up, socketSize * 0.88f, socketSize * 0.88f, w.inward, 1f, 1f);
+        b.AddBox(SubPcb, w.Point(cpuX, cpuY, 0.19f), new Vector3(3.12f * s, 3.12f * s, 0.06f), rot);
+        b.AddBox(SubMetalGunmetal, w.Point(cpuX, cpuY, 0.24f), new Vector3(2.94f * s, 2.94f * s, 0.05f), rot);
+        var latch = ComputerHardwareGeometry.BuildFilletedPath(new[]
+        {
+            w.Point(cpuX + 1.30f * s, cpuY + 1.56f * s, 0.28f),
+            w.Point(cpuX + 1.60f * s, cpuY + 1.56f * s, 0.28f),
+            w.Point(cpuX + 1.60f * s, cpuY - 1.52f * s, 0.28f),
+            w.Point(cpuX + 1.93f * s, cpuY - 1.52f * s, 0.31f)
+        }, 0.10f * s);
+        b.AddTube(SubMetalGunmetal, latch, 0.046f * s, 8, Color.white);
 
         // 4 corner AIO mounting bracket arms & hex thumbscrews.
         for (var sx = -1; sx <= 1; sx += 2)
@@ -915,15 +845,17 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             b.AddCylinder(SubMetalGunmetal, w.Point(armX, armY, 0.20f), w.inward, 0.11f * s, 0.14f, 6, false, true);
         }
 
-        // Circular matte-black AIO cooler housing & gunmetal bezel (Photo 2 HydroShift II LCD!).
         b.AddCylinder(SubChassisDark, w.Point(cpuX, cpuY, 0.20f), w.inward, outerR, 0.36f, 32, false, true);
         b.AddCircularFrame(SubHeatsinkBlack, w.Point(cpuX, cpuY, 0.56f), w.right, w.up, w.inward,
             outerR, innerR, 0.10f, 32);
         b.AddCircularFrame(SubMetalGunmetal, w.Point(cpuX, cpuY, 0.60f), w.right, w.up, w.inward,
             outerR - 0.04f * s, outerR - 0.11f * s, 0.04f, 32);
+        b.AddCircularFrame(SubAccentSubtle, w.Point(cpuX, cpuY, 0.61f), w.right, w.up, w.inward,
+            innerR + 0.075f * s, innerR + 0.018f * s, 0.024f, 64);
+        b.AddCircularFrame(SubInlay, w.Point(cpuX, cpuY, 0.626f), w.right, w.up, w.inward,
+            innerR + 0.22f * s, innerR - 0.13f * s, 0.002f, 64, new Color32(52, 96, 255, 115));
 
-        // Live World-Space CPU Temperature LCD Display recessed cleanly inside the circular bezel.
-        BuildCpuTemperatureDisplay(w, cpuX, cpuY, 0.615f, innerR * 1.92f);
+        BuildCpuTemperatureDisplay(w, w.Point(cpuX, cpuY, 0.615f), innerR * 1.92f);
 
         // Two curving dark matte-black braided AIO liquid-cooling tubes sweeping up to the roof radiator (Photo 2!).
         for (var tube = 0; tube < 2; tube++)
@@ -934,25 +866,24 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             var c2 = w.Point(cpuX + (1.85f + tube * 0.42f) * s, w.height - 1.55f * s, 0.82f);
             var end = w.Point(cpuX + (1.25f + tube * 0.55f) * s, w.height - 0.24f, 0.44f);
             var aioPath = ComputerHardwareGeometry.BuildBezierPath(start, c1, c2, end, 18);
-            b.AddTube(SubCurrentPatch, aioPath, 0.115f * s, 10, CableTag(0.15f + tube * 0.42f, tube == 0, 0.72f));
+            b.AddTube(SubCurrentPatch, aioPath, 0.115f * s, 10, CableTag(tube == 0, 0.72f));
             b.AddCylinder(SubMetalGunmetal, start - w.right * (0.04f * s), w.right, 0.145f * s, 0.18f * s, 10, true, true);
         }
 
-        // UPPER-RIGHT: 4 Vertical Matte-Black DDR5 RAM DIMM Slots (Photo 1 & Photo 2).
         for (var slot = 0; slot < 4; slot++)
-        {
-            var rx = (2.82f + slot * 0.64f) * s;
-            AddRamModule(b, w, rx, 6.55f * s, 0.36f * s, 3.65f * s, false, slot * 0.24f);
-            // Top & bottom RAM DIMM slot retention clips.
-            b.AddBox(SubChassisDark, w.Point(rx, 8.50f * s, 0.22f), new Vector3(0.42f * s, 0.20f * s, 0.28f), rot, 0.8f);
-            b.AddBox(SubChassisDark, w.Point(rx, 4.60f * s, 0.22f), new Vector3(0.42f * s, 0.20f * s, 0.28f), rot, 0.8f);
-        }
+            AddRamModule(b, w, slot, s);
 
         // FAR-RIGHT EDGE: 24-Pin ATX Main Power Header + Dark Braided Power Loom (luminous electricity only!).
         var atxX = 5.65f * s;
         var atxY = 5.85f * s;
         b.AddBox(SubChassisDark, w.Point(atxX, atxY, 0.24f), new Vector3(0.68f * s, 2.35f * s, 0.42f), rot, 0.6f);
         b.AddBox(SubMetalGunmetal, w.Point(atxX, atxY, 0.46f), new Vector3(0.56f * s, 2.20f * s, 0.04f), rot, 0.8f);
+        for (var pin = 0; pin < 24; pin++)
+        {
+            var px = atxX + ((pin % 2) - 0.5f) * 0.23f * s;
+            var py = atxY + ((pin / 2) - 5.5f) * 0.18f * s;
+            b.AddQuad(SubChassisDark, w.Point(px, py, 0.485f), w.right, w.up, 0.17f * s, 0.14f * s, w.inward);
+        }
         for (var wire = 0; wire < 4; wire++)
         {
             var wy = atxY + (-0.75f + wire * 0.50f) * s;
@@ -961,7 +892,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             var p2 = w.Point(w.width * 0.5f - 0.85f, wy, 0.72f);
             var p3 = w.Point(w.width * 0.5f - 0.42f, wy, 0.36f);
             b.AddTube(SubCurrentCable, ComputerHardwareGeometry.BuildBezierPath(p0, p1, p2, p3, 12),
-                0.088f * s, 9, CableTag(0.11f + wire * 0.23f, true, 0.95f));
+                0.088f * s, 9, CableTag(true, 0.95f));
         }
 
         // Upper-left 8-Pin EPS CPU Power Cable running cleanly from top-left header into the ceiling.
@@ -973,7 +904,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             {
                 w.Point(ex, 9.10f * s, 0.36f),
                 w.Point(ex, w.height - 0.20f, 0.42f)
-            }, 0.082f * s, 0.18f, CableTag(0.35f + eps * 0.37f, false, 0.90f));
+            }, 0.082f * s, 0.18f, CableTag(false, 0.90f));
         }
 
         // LOWER-LEFT: 3 Horizontal Reinforced Matte-Black PCIe x16 Slots (Photo 1!).
@@ -985,6 +916,12 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             var slotX = -2.45f * s;
             b.AddBox(SubMetalGunmetal, w.Point(slotX, py, 0.16f), new Vector3(slotW, 0.38f * s, 0.26f), rot, 0.6f);
             b.AddBox(SubChassisDark, w.Point(slotX, py, 0.26f), new Vector3(slotW - 0.22f * s, 0.18f * s, 0.12f), rot, 0.7f);
+            for (var contact = 0; contact < 32; contact++)
+            {
+                var px = slotX + (contact / 31f - 0.5f) * (slotW - 0.50f * s);
+                b.AddQuad(SubMetalGunmetal, w.Point(px, py - 0.035f * s, 0.325f), w.right, w.up,
+                    0.055f * s, (contact == 6 ? 0.16f : 0.062f) * s, w.inward);
+            }
             // Right-end PCIe slot retention latch tab.
             b.AddBox(SubHeatsinkBlack, w.Point(slotX + slotW * 0.5f + 0.18f * s, py, 0.20f),
                 new Vector3(0.30f * s, 0.44f * s, 0.26f), rot, 0.8f);
@@ -1012,10 +949,29 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             b.AddBox(SubChassisDark, w.Point(2.95f * s + groove * 0.42f * s, 2.55f * s, 0.41f),
                 new Vector3(0.10f * s, 2.25f * s, 0.04f), rot * Quaternion.Euler(0f, 0f, -38f), 0.7f);
         }
-        // Horizontal lower M.2 SSD matte-black heatsink bar + subtle dim slash accent.
+        // Raised chipset shield and parallel light pipes.
+        b.AddBox(SubHeatsinkBlack, w.Point(3.58f * s, 2.53f * s, 0.455f),
+            new Vector3(2.22f * s, 1.64f * s, 0.06f), rot * Quaternion.Euler(0f, 0f, 31f));
+        b.AddRogInlay(SubInlay, w.Point(3.58f * s, 2.53f * s, 0.495f), w.right, w.up, w.inward,
+            1.54f * s, Violet, Pink);
+        for (var line = 0; line < 3; line++)
+        {
+            var x = (1.12f + line * 0.20f) * s;
+            b.AddLightStrip(SubInlay, w.Point(x, 3.28f * s, 0.45f), w.Point(x + 1.24f * s, 1.69f * s, 0.45f),
+                w.inward, 0.045f * s, Blue, Pink);
+        }
         b.AddBox(SubHeatsinkBlack, w.Point(2.55f * s, 0.96f * s, 0.26f), new Vector3(5.05f * s, 0.56f * s, 0.26f), rot, 0.6f);
-        b.AddBox(SubAccentDim, w.Point(4.15f * s, 2.35f * s, 0.42f), new Vector3(1.15f * s, 0.04f * s, 0.02f),
-            rot * Quaternion.Euler(0f, 0f, -38f), 1f);
+        for (var side = -1; side <= 1; side += 2)
+        {
+            b.AddCylinder(SubMetalGunmetal, w.Point((2.55f + side * 2.22f) * s, 0.96f * s, 0.39f),
+                w.inward, 0.085f * s, 0.025f, 6);
+            for (var row = 0; row < 3; row++)
+            {
+                var mounting = w.Point(side * 6.43f * s, (0.95f + row * 3.79f) * s, 0.04f);
+                b.AddCylinder(SubMetalGunmetal, mounting, w.inward, 0.13f * s, 0.06f, 12);
+                b.AddCylinder(SubChassisDark, mounting + w.inward * 0.06f, w.inward, 0.075f * s, 0.024f, 6);
+            }
+        }
 
         // Lower-right dark SATA/Front-Panel cable loom curving from the bottom-right motherboard edge.
         for (var c = 0; c < 2; c++)
@@ -1025,81 +981,46 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             {
                 w.Point(5.28f * s, cy, 0.30f),
                 w.Point(w.width * 0.5f - 0.50f, cy, 0.36f)
-            }, 0.085f * s, 0.18f, CableTag(0.62f + c * 0.31f, true, 0.85f));
+            }, 0.085f * s, 0.18f, CableTag(true, 0.85f));
         }
     }
 
-    /// <summary>
-    /// Builds the circular World-Space CPU Temperature LCD Display mounted inside the circular
-    /// AIO cooler bezel on the North Motherboard Wall (Photo 2 HydroShift II LCD style).
-    /// Uses normal depth-tested UI rendering so desktop objects in front occlude it naturally.
-    /// </summary>
-    void BuildCpuTemperatureDisplay(WallFrame w, float x, float y, float depthInward, float worldDiameter)
+    RectTransform CreateHardwareDisplay(string name, WallFrame w, Vector3 position, Vector2 pixels, float scale)
     {
-        var canvasGo = new GameObject("CPU Temp Display", typeof(RectTransform), typeof(Canvas))
+        var canvasGo = new GameObject(name, typeof(RectTransform), typeof(Canvas))
         {
             hideFlags = HideFlags.DontSave,
             layer = gameObject.layer
         };
         canvasGo.transform.SetParent(m_Root.transform, false);
-        canvasGo.transform.localPosition = w.Point(x, y, depthInward);
+        canvasGo.transform.localPosition = position;
         // Unity WorldSpace Canvas front face points along -forward; orient forward into wall (-inward).
         canvasGo.transform.localRotation = Quaternion.LookRotation(-w.inward, w.up);
 
-        const float pxSize = 420f;
-        var scale = worldDiameter / pxSize;
         var rect = canvasGo.GetComponent<RectTransform>();
-        rect.sizeDelta = new Vector2(pxSize, pxSize);
-        rect.localScale = new Vector3(scale, scale, scale);
-
-        m_CpuTempCanvas = canvasGo.GetComponent<Canvas>();
-        m_CpuTempCanvas.renderMode = RenderMode.WorldSpace;
-        m_CpuTempCanvas.sortingOrder = 10;
-
-        // Dim circular track ring + live temperature progress arc.
-        var trackRect = DesktopUiStyle.Rect(rect, "Temp Ring Track", Vector2.one * 0.5f,
-            Vector2.one * 0.5f, Vector2.zero, new Vector2(396f, 396f));
-        DesktopUiStyle.Ring(trackRect, new Color(0.24f, 0.38f, 0.48f, 0.22f));
-
-        var fillRect = DesktopUiStyle.Rect(rect, "Temp Ring Fill", Vector2.one * 0.5f,
-            Vector2.one * 0.5f, Vector2.zero, new Vector2(396f, 396f));
-        m_CpuTempRingFill = DesktopUiStyle.Ring(fillRect, TemperatureAccentColor(m_CpuTemperatureC));
-        m_CpuTempRingFill.type = Image.Type.Filled;
-        m_CpuTempRingFill.fillMethod = Image.FillMethod.Radial360;
-        m_CpuTempRingFill.fillOrigin = (int)Image.Origin360.Top;
-        m_CpuTempRingFill.fillClockwise = true;
-
-        var title = DesktopWindow.Label(DesktopUiStyle.Rect(rect, "CPU Header",
-            Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(0f, 94f), new Vector2(240f, 48f)),
-            34, TextAnchor.MiddleCenter);
-        title.font = DesktopUiStyle.TelemetryFont;
-        title.text = "CPU TEMP";
-        title.color = new Color(0.62f, 0.78f, 0.90f, 0.86f);
-        title.raycastTarget = false;
-
-        m_CpuTempText = DesktopWindow.Label(DesktopUiStyle.Rect(rect, "CPU Temperature Value",
-            Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(0f, 6f), new Vector2(320f, 132f)),
-            106, TextAnchor.MiddleCenter);
-        m_CpuTempText.font = DesktopUiStyle.DisplayFont;
-        m_CpuTempText.color = new Color(0.95f, 0.98f, 1f, 0.96f);
-        m_CpuTempText.raycastTarget = false;
-
-        m_CpuStatusText = DesktopWindow.Label(DesktopUiStyle.Rect(rect, "CPU Fan Status",
-            Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(0f, -86f), new Vector2(310f, 44f)),
-            26, TextAnchor.MiddleCenter);
-        m_CpuStatusText.font = DesktopUiStyle.TelemetryFont;
-        m_CpuStatusText.color = new Color(0.48f, 0.76f, 0.90f, 0.82f);
-        m_CpuStatusText.raycastTarget = false;
+        rect.sizeDelta = pixels;
+        rect.localScale = Vector3.one * scale;
+        var canvas = canvasGo.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.sortingOrder = 10;
+        return rect;
     }
 
-    /// <summary>
-    /// East Wall (+X): Dedicated Flagship GPU Wall (inspired by Photo 2 ASUS ROG Astral RTX 5080)
-    /// — colossal monolithic matte-black horizontal triple-fan graphics card with exposed dense
-    /// heatsink fin arrays, horizontal heatpipes, alternating-spin black axial fans with dim outer
-    /// rings, sleek top accent line, PCIe mounting bracket, and dark 16-pin power cables with
-    /// travelling luminous electricity.
-    /// </summary>
-    void BuildEastGpuWall(ComputerHardwareGeometry.MeshBuilder b,
+    void BuildCpuTemperatureDisplay(WallFrame w, Vector3 position, float diameter)
+    {
+        var panel = CreateHardwareDisplay("CPU Temp Display", w, position, Vector2.one * 420f, diameter / 420f);
+        var center = Vector2.one * 0.5f;
+        var title = DesktopUiStyle.TelemetryLabel(DesktopUiStyle.Rect(panel, "CPU Header", center, center,
+            new Vector2(0f, 86f), new Vector2(210f, 84f)), 46, DesktopUiStyle.HoloDim, TextAnchor.MiddleCenter);
+        title.text = "CPU";
+        m_CpuTempText = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(panel, "CPU Temperature Value", center, center,
+            new Vector2(0f, -22f), new Vector2(388f, 232f)), 138, Color.white, TextAnchor.MiddleCenter);
+        m_CpuTempText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        m_CpuTempText.verticalOverflow = VerticalWrapMode.Overflow;
+        DesktopUiStyle.TextGlow(m_CpuTempText.rectTransform, 0.58f, 1.06f, new Color(0.37f, 0.66f, 1f));
+    }
+
+    void BuildSouthGpuWall(ComputerHardwareGeometry.MeshBuilder b,
         ComputerHardwareGeometry.MeshBuilder fanGlowBuilder,
         List<FanSpin> fans, WallFrame w)
     {
@@ -1153,21 +1074,52 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         b.AddBox(SubChassisDark, w.Point(-1.91f * s, gpuY, 0.54f), new Vector3(0.28f * s, 3.56f * s, 0.34f), rot, 0.5f);
         b.AddBox(SubChassisDark, w.Point(1.91f * s, gpuY, 0.54f), new Vector3(0.28f * s, 3.56f * s, 0.34f), rot, 0.5f);
 
-        // Diagonal armor accents & metallic hex bolts along top/bottom shroud edges.
         for (var i = -2; i <= 2; i++)
         {
             var bx = i * 2.65f * s;
-            b.AddCylinder(SubMetalGunmetal, w.Point(bx, gpuY + gpuH * 0.5f - 0.34f * s, 0.71f),
-                w.inward, 0.075f * s, 0.05f, 6, false, true);
+            if (i >= 0)
+                b.AddCylinder(SubMetalGunmetal, w.Point(bx, gpuY + gpuH * 0.5f - 0.34f * s, 0.71f),
+                    w.inward, 0.075f * s, 0.05f, 6, false, true);
             b.AddCylinder(SubMetalGunmetal, w.Point(bx, gpuY - gpuH * 0.5f + 0.34f * s, 0.71f),
                 w.inward, 0.075f * s, 0.05f, 6, false, true);
         }
 
-        // Sleek dim backlit hairline running along the top GPU shroud edge (Photo 2 RTX top strip).
-        b.AddBox(SubAccentDim, w.Point(0f, gpuY + gpuH * 0.5f - 0.06f * s, 0.72f),
-            new Vector3(gpuW - 0.90f * s, 0.05f * s, 0.03f), rot, 1f);
-        b.AddBox(SubAccentSubtle, w.Point(-2.85f * s, gpuY + gpuH * 0.5f - 0.34f * s, 0.72f),
-            new Vector3(2.45f * s, 0.06f * s, 0.03f), rot, 1f);
+        // Light the chamfered shroud, not the fan bores.
+        Vector3 Edge(float x, float y) => w.Point(x * s, gpuY + y * s, 0.735f);
+        b.AddLightStrip(SubInlay, Edge(-1.92f, 2.29f), Edge(5.74f, 2.29f), w.inward, 0.068f * s, Blue, Cyan);
+        b.AddLightStrip(SubInlay, Edge(-5.74f, -2.29f), Edge(5.74f, -2.29f), w.inward, 0.048f * s, Blue, Violet);
+        for (var side = -1; side <= 1; side += 2)
+        {
+            b.AddLightStrip(SubInlay, Edge(side * 6.22f, -1.68f), Edge(side * 6.22f, 1.68f),
+                w.inward, 0.04f * s, Blue, Cyan);
+            for (var sign = -1; sign <= 1; sign += 2)
+            {
+                b.AddLightStrip(SubInlay, Edge(side * 6.22f, sign * 1.68f), Edge(side * 5.74f, sign * 2.29f),
+                    w.inward, 0.052f * s, Blue, sign > 0 ? Cyan : Violet);
+                b.AddBox(SubMetalGunmetal, w.Point(side * 1.95f * s, gpuY + sign * 1.79f * s, 0.72f),
+                    new Vector3(0.88f * s, 0.10f * s, 0.05f), rot * Quaternion.Euler(0f, 0f, side * sign * 43f));
+            }
+
+            // Two broad, shadowless reflections from the upper rail, not lights on the rotors.
+            var spill = new GameObject("GPU Rail Spill", typeof(Light)) { hideFlags = HideFlags.DontSave };
+            spill.transform.SetParent(m_Root.transform, false);
+            spill.transform.localPosition = w.Point(side * 3.35f * s, gpuY + 1.80f * s, 0.74f + 2.4f * s);
+            var light = spill.GetComponent<Light>();
+            light.type = LightType.Point;
+            light.shadows = LightShadows.None;
+            light.color = new Color(0.53f, 0.71f, 1f);
+            light.range = 7.2f * s;
+            light.intensity = 6.5f * s * s;
+        }
+
+        var nameplate = CreateHardwareDisplay("GPU Edge Lettering", w, Edge(-3.96f, 2.065f),
+            new Vector2(520f, 140f), 0.007f * s);
+        var lettering = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(nameplate, "GPU Model",
+            Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, nameplate.sizeDelta),
+            86, new Color(0.85f, 0.92f, 1f), TextAnchor.MiddleCenter);
+        lettering.fontStyle = FontStyle.Italic;
+        lettering.text = "GEFORCE RTX";
+        DesktopUiStyle.TextGlow(lettering.rectTransform, 0.54f, 1.06f, new Color(0.20f, 0.38f, 1f));
 
         // Left-side heavy gunmetal PCIe I/O Steel Mounting Bracket with exhaust slots.
         var ioBracketX = -gpuW * 0.5f - 0.24f * s;
@@ -1179,7 +1131,6 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
                 new Vector3(0.18f * s, 0.28f * s, 0.04f), rot, 0.8f);
         }
 
-        // TRIPLE GIANT AXIAL-TECH MATTE-BLACK FANS (alternating CW / CCW / CW rotation, dim outer ring).
         var gpuFanSize = 3.55f * s;
         var gpuBore = gpuFanSize * 0.435f;
         var gpuFanXs = new[] { -3.82f * s, 0f, 3.82f * s };
@@ -1187,10 +1138,11 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         for (var i = 0; i < 3; i++)
         {
             AddCoolingFan(b, fanGlowBuilder, fans, w, gpuFanXs[i], gpuY, 0.56f,
-                gpuFanSize, 0.34f, gpuBore, true, gpuSpeeds[i], true);
-            // Machined octagonal gunmetal trim ring framing each GPU fan bore (Photo 2 ROG Astral detail).
+                gpuFanSize, 0.34f, gpuBore, true, gpuSpeeds[i], isGpu: true);
             b.AddOctagonFrame(SubMetalGunmetal, w.Point(gpuFanXs[i], gpuY, 0.72f), w.right, w.up, w.inward,
-                gpuBore + 0.14f * s, gpuBore + 0.02f * s, 0.05f);
+                gpuBore + 0.20f * s, gpuBore + 0.105f * s, 0.05f);
+            b.AddCircularFrame(SubHeatsinkBlack, w.Point(gpuFanXs[i], gpuY, 0.74f), w.right, w.up, w.inward,
+                gpuBore + 0.045f * s, gpuBore - 0.018f * s, 0.04f, 48);
         }
 
         // TOP 16-PIN (12VHPWR) DARK GPU POWER HEADER & 4 CURVING JET-BLACK POWER CABLES!
@@ -1206,7 +1158,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             var p2 = w.Point(cx + 0.35f * s, w.height - 0.85f * s, 0.78f);
             var p3 = w.Point(cx + 0.45f * s, w.height - 0.22f, 0.44f);
             b.AddTube(SubCurrentCable, ComputerHardwareGeometry.BuildBezierPath(p0, p1, p2, p3, 14),
-                0.095f * s, 9, CableTag(0.14f + c * 0.23f, false, 1.0f));
+                0.095f * s, 9, CableTag(false, 1.0f));
         }
 
         // LOWER PCIe RISER RIBBON CABLE & MATTE-BLACK ANTI-SAG GPU SUPPORT PILLAR.
@@ -1218,20 +1170,14 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             {
                 w.Point(lx, 0.18f * s, 0.34f),
                 w.Point(lx, gpuY - gpuH * 0.5f - 0.10f * s, 0.34f)
-            }, 0.055f * s, 0.14f, CableTag(0.45f + (lane + 3) * 0.13f, true, 0.75f));
+            }, 0.055f * s, 0.14f, CableTag(true, 0.75f));
         }
         // Dark anti-sag GPU support stand on lower-right.
         b.AddBox(SubHeatsinkBlack, w.Point(4.85f * s, 1.08f * s, 0.42f), new Vector3(0.44f * s, 1.98f * s, 0.34f), rot, 0.6f);
         b.AddBox(SubMetalGunmetal, w.Point(4.85f * s, 0.18f * s, 0.42f), new Vector3(0.88f * s, 0.22f * s, 0.44f), rot, 0.6f);
     }
 
-    /// <summary>
-    /// South Wall (-Z): Dedicated Fans & Cables Wall (inspired by Photo 2 Lian Li UNI FAN TL
-    /// interlocking matte-black case fan stacks + clean dark stealth cable management) — twin
-    /// 3-fan vertical black case fan columns flanking a central matte-black cable-routing spine
-    /// with modular lower PSU ports and pure-black braided cables carrying luminous electricity.
-    /// </summary>
-    void BuildSouthFansAndCablesWall(ComputerHardwareGeometry.MeshBuilder b,
+    void BuildEastFansAndCablesWall(ComputerHardwareGeometry.MeshBuilder b,
         ComputerHardwareGeometry.MeshBuilder fanGlowBuilder,
         List<FanSpin> fans, WallFrame w)
     {
@@ -1257,9 +1203,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             {
                 var speed = (side > 0 ? 1f : -1f) * (142f + i * 14f);
                 AddCoolingFan(b, fanGlowBuilder, fans, w, fx, fanYs[i], 0.42f,
-                    stackFanSize, 0.34f, stackBore, true, speed, true);
-                // Brushed dark-gunmetal Lian Li style center hub cap disc.
-                b.AddCylinder(SubMetalGunmetal, w.Point(fx, fanYs[i], 0.54f), w.inward, 0.22f * s, 0.04f, 14, false, true);
+                    stackFanSize, 0.34f, stackBore, true, speed);
             }
         }
 
@@ -1273,12 +1217,14 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         b.AddBox(SubHeatsinkBlack, w.Point(0f, 0.96f * s, 0.32f), new Vector3(5.30f * s, 1.56f * s, 0.56f), rot, 0.4f);
         b.AddBox(SubChassisDark, w.Point(0f, 0.96f * s, 0.61f), new Vector3(4.85f * s, 1.12f * s, 0.05f), rot, 0.5f);
 
-        // 3 Horizontal Matte-Black Rubberized Grommet & Cable-Comb Clamps organizing the vertical looms.
+        // Place the combs behind the sleeves so a passing pulse stays visually continuous.
         var combYs = new[] { 3.15f * s, 5.45f * s, 7.65f * s };
         for (var k = 0; k < combYs.Length; k++)
         {
-            b.AddBox(SubHeatsinkBlack, w.Point(0f, combYs[k], 0.56f), new Vector3(4.70f * s, 0.26f * s, 0.16f), rot, 0.6f);
-            b.AddBox(SubMetalGunmetal, w.Point(0f, combYs[k], 0.65f), new Vector3(4.50f * s, 0.06f * s, 0.03f), rot, 0.8f);
+            b.AddBox(SubHeatsinkBlack, w.Point(0f, combYs[k], 0.31f), new Vector3(4.70f * s, 0.26f * s, 0.10f), rot, 0.6f);
+            for (var tooth = -3; tooth <= 3; tooth++)
+                b.AddBox(SubMetalGunmetal, w.Point(tooth * 0.70f * s, combYs[k], 0.42f),
+                    new Vector3(0.14f * s, 0.18f * s, 0.20f), rot, 0.8f);
         }
 
         // 6 Parallel Thick Matte-Black Braided Vertical Power Looms rising from modular PSU sockets to ceiling!
@@ -1288,6 +1234,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             var sockY = (0.72f + (c & 1) * 0.44f) * s;
             // Modular PSU socket plug bezel.
             b.AddBox(SubMetalGunmetal, w.Point(cx, sockY, 0.62f), new Vector3(0.42f * s, 0.28f * s, 0.10f), rot, 0.8f);
+            b.AddCylinder(SubHeatsinkBlack, w.Point(cx, w.height - 0.40f, 0.46f), w.up, 0.16f * s, 0.40f, 10, true, false);
             var loom = ComputerHardwareGeometry.BuildFilletedPath(new[]
             {
                 w.Point(cx, sockY, 0.64f),
@@ -1295,7 +1242,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
                 w.Point(cx, 1.95f * s, 0.48f),
                 w.Point(cx, w.height - 0.22f, 0.46f)
             }, 0.22f * s, 5);
-            b.AddTube(SubCurrentCable, loom, 0.115f * s, 10, CableTag(0.08f + c * 0.17f, true, 1.0f));
+            b.AddTube(SubCurrentCable, loom, 0.115f * s, 10, CableTag((c & 1) == 0, 1f));
         }
 
         // 4 Sweeping Curved Dark Braided Branch Harnesses routing from the center grommets to both fan stacks & corners!
@@ -1308,17 +1255,13 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             var p1 = w.Point(side * 2.95f * s, startY + 0.15f * s, 0.82f);
             var p2 = w.Point(side * 3.15f * s, endY - 0.20f * s, 0.76f);
             var p3 = w.Point(side * 3.40f * s, endY, 0.36f);
+            b.AddBox(SubHeatsinkBlack, w.Point(side * 2.10f * s, startY, 0.36f), new Vector3(0.36f * s, 0.32f * s, 0.28f), rot);
+            b.AddBox(SubMetalGunmetal, w.Point(side * 3.40f * s, endY, 0.30f), new Vector3(0.20f * s, 0.30f * s, 0.20f), rot);
             b.AddTube(SubCurrentPatch, ComputerHardwareGeometry.BuildBezierPath(p0, p1, p2, p3, 14),
-                0.085f * s, 9, CableTag(0.27f + (side + 1) * 0.19f + tier * 0.31f, side > 0, 0.90f));
+                0.085f * s, 9, CableTag(side > 0, 0.90f));
         }
     }
 
-    /// <summary>
-    /// West Wall (-X): Dedicated Server-Like Components + Visual Display of User Orders
-    /// (seamlessly framing DesktopWallStatus's Wall Status Canvas inside a matte-black industrial
-    /// server rack bay flanked by full-height black 42U server cabinets, blinking switch blades,
-    /// compact spinning server cooling fans, and drooping dark catenary patch cables).
-    /// </summary>
     void BuildWestServerOrdersWall(ComputerHardwareGeometry.MeshBuilder b,
         ComputerHardwareGeometry.MeshBuilder fanGlowBuilder,
         List<FanSpin> fans, WallFrame w)
@@ -1346,14 +1289,22 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         b.AddBox(SubHeatsinkBlack, w.Point(0f, rackH + 0.14f, 0.32f), new Vector3(w.width - 1.1f, 0.38f, 0.62f), rot, 0.4f);
         b.AddBox(SubHeatsinkBlack, w.Point(0f, 0.20f, 0.32f), new Vector3(w.width - 1.1f, 0.38f, 0.62f), rot, 0.4f);
 
-        // CENTER BAY: Clean Jet-Black Server Console Recess behind DesktopWallStatus (User Orders Display!).
+        // The console backs the live token budget, orders and path on DesktopWallStatus.
         var recessW = (centerHalfW * 2f) - postW;
         var recessBot = 1.12f * s;
         var recessTop = 4.78f * s;
-        b.AddBox(SubHeatsinkBlack, w.Point(0f, recessTop + 0.16f * s, 0.28f), new Vector3(recessW, 0.28f * s, 0.50f), rot, 0.5f);
-        b.AddBox(SubHeatsinkBlack, w.Point(0f, recessBot - 0.14f * s, 0.28f), new Vector3(recessW, 0.26f * s, 0.50f), rot, 0.5f);
-        b.AddBox(SubAccentDim, w.Point(0f, recessTop + 0.03f * s, 0.54f), new Vector3(recessW - 0.35f * s, 0.04f * s, 0.03f), rot, 1f);
-        b.AddBox(SubAccentDim, w.Point(0f, recessBot - 0.02f * s, 0.54f), new Vector3(recessW - 0.35f * s, 0.04f * s, 0.03f), rot, 1f);
+        var recessY = (recessTop + recessBot) * 0.5f;
+        b.AddBox(SubHeatsinkBlack, w.Point(0f, recessY, 0.56f),
+            new Vector3(recessW, recessTop - recessBot, 1.04f), rot);
+        b.AddBox(SubChassisDark, w.Point(0f, recessY, 1.10f),
+            new Vector3(recessW - 0.36f * s, recessTop - recessBot - 0.42f * s, 0.10f), rot);
+        var consoleLed = new Color32(14, 162, 246, 132);
+        for (var side = -1; side <= 1; side += 2)
+        {
+            var edgeY = recessY + side * 1.70f * s;
+            b.AddLightStrip(SubInlay, w.Point(-2.85f * s, edgeY, 1.10f), w.Point(2.85f * s, edgeY, 1.10f),
+                w.inward, 0.035f * s, consoleLed, consoleLed);
+        }
 
         // UPPER-CENTER SERVER BLADES (above User Orders Display): 1x5 Server Fan Blade + 2 Blinking Switch Blades!
         var fanBladeY = 5.65f * s;
@@ -1363,26 +1314,19 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         {
             var fx = (-2.12f + col * 1.06f) * s;
             AddCoolingFan(b, fanGlowBuilder, fans, w, fx, fanBladeY, 0.50f,
-                centerFanCell, 0.24f, centerFanCell * 0.43f, false, (col % 2 == 0 ? 195f : -190f) + col * 7f, true);
-            b.AddCylinder(SubAccentSubtle, w.Point(fx, fanBladeY, 0.57f), w.inward, 0.08f * s, 0.03f, 10, false, true);
+                centerFanCell, 0.24f, centerFanCell * 0.43f, false, (col % 2 == 0 ? 195f : -190f) + col * 7f);
         }
 
         for (var blade = 0; blade < 2; blade++)
         {
             var by = (6.88f + blade * 1.02f) * s;
-            b.AddBox(SubChassisDark, w.Point(0f, by, 0.38f), new Vector3(recessW - 0.10f * s, 0.84f * s, 0.38f), rot, 0.5f);
-            b.AddQuad(SubServerLeds, w.Point(0f, by, 0.58f), w.right, w.up,
-                recessW - 0.52f * s, 0.56f * s, w.inward, 1.3f, 1f, new Color32((byte)(48 + blade * 83), 255, 255, 255));
-            b.AddBox(SubMetalGunmetal, w.Point(-(recessW * 0.5f - 0.16f * s), by, 0.58f),
-                new Vector3(0.10f * s, 0.64f * s, 0.07f), rot, 0.8f);
-            b.AddBox(SubMetalGunmetal, w.Point(recessW * 0.5f - 0.16f * s, by, 0.58f),
-                new Vector3(0.10f * s, 0.64f * s, 0.07f), rot, 0.8f);
+            AddServerBlade(b, w, 0f, by, recessW - 0.10f * s, 0.84f * s, blade, (byte)(48 + blade * 83));
         }
 
         // LOWER-CENTER PATCH PANEL (below User Orders Display) + Drooping Jet-Black Data Patch Cables.
         b.AddBox(SubChassisDark, w.Point(0f, 0.66f * s, 0.36f), new Vector3(recessW - 0.12f * s, 0.64f * s, 0.36f), rot, 0.5f);
         b.AddQuad(SubServerLeds, w.Point(0f, 0.80f * s, 0.55f), w.right, w.up,
-            recessW - 0.55f * s, 0.18f * s, w.inward, 1.4f, 0.5f, new Color32(190, 255, 255, 255));
+            recessW - 0.55f * s, 0.18f * s, w.inward, 3f, 0.25f, new Color32(190, 255, 255, 255));
         for (var c = 0; c < 4; c++)
         {
             var x0 = (-2.35f + c * 1.32f) * s;
@@ -1391,7 +1335,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             var bulge = Mathf.Min(0.36f, (0.26f + (c & 1) * 0.08f) * s);
             var cat = ComputerHardwareGeometry.BuildCatenaryPath(
                 w.Point(x0, 0.62f * s, 0.54f), w.Point(x1, 0.62f * s, 0.54f), sag, w.inward, bulge, 10);
-            b.AddTube(SubCurrentPatch, cat, 0.052f * s, 8, CableTag(0.19f + c * 0.24f, (c & 1) == 0, 0.86f));
+            AddPatchLead(b, w, cat, s, (c & 1) == 0);
         }
 
         // LEFT & RIGHT FLANKING FULL-HEIGHT MATTE-BLACK SERVER RACK CABINETS!
@@ -1400,60 +1344,103 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         {
             var rx = side * (centerHalfW + outerHalfW) * 0.5f;
 
-            // Upper 3 stacked matte-black network switch blades with blinking emerald/cyan/amber LEDs.
             for (var blade = 0; blade < 3; blade++)
             {
                 var by = (6.35f + blade * 0.88f) * s;
-                b.AddBox(SubChassisDark, w.Point(rx, by, 0.38f), new Vector3(sideRackW - 0.08f * s, 0.72f * s, 0.38f), rot, 0.5f);
-                b.AddQuad(SubServerLeds, w.Point(rx, by, 0.58f), w.right, w.up,
-                    sideRackW - 0.42f * s, 0.48f * s, w.inward, 0.9f, 1f,
-                    new Color32((byte)(110 + (side + 1) * 41 + blade * 29), 255, 255, 255));
-                b.AddBox(SubMetalGunmetal, w.Point(rx - (sideRackW * 0.5f - 0.14f * s), by, 0.58f),
-                    new Vector3(0.08f * s, 0.56f * s, 0.07f), rot, 0.8f);
-                b.AddBox(SubMetalGunmetal, w.Point(rx + (sideRackW * 0.5f - 0.14f * s), by, 0.58f),
-                    new Vector3(0.08f * s, 0.56f * s, 0.07f), rot, 0.8f);
+                AddServerBlade(b, w, rx, by, sideRackW - 0.08f * s, 0.76f * s, blade == 1 ? 0 : 1,
+                    (byte)(110 + (side + 1) * 41 + blade * 29));
             }
 
             // Mid-height 2 x 3 compact dark spinning server rack cooling fan module.
             var smallCell = Mathf.Min(0.84f * s, (sideRackW - 0.30f * s) / 3.15f);
+            b.AddBox(SubHeatsinkBlack, w.Point(rx, 4.60f * s, 0.22f),
+                new Vector3(sideRackW - 0.10f * s, 2.08f * s, 0.22f), rot);
             for (var row = 0; row < 2; row++)
             {
-                var fy = (4.20f + row * (smallCell + 0.14f * s));
+                var fy = 4.60f * s + (row - 0.5f) * (smallCell + 0.14f * s);
                 for (var col = 0; col < 3; col++)
                 {
                     var fx = rx + (-1 + col) * (smallCell + 0.08f * s);
                     AddCoolingFan(b, fanGlowBuilder, fans, w, fx, fy, 0.46f,
                         smallCell, 0.24f, smallCell * 0.43f, false,
-                        (row == 0 ? 210f : -200f) + col * 10f, true);
-                    b.AddCylinder(SubAccentSubtle, w.Point(fx, fy, 0.54f), w.inward, 0.07f * s, 0.03f, 10, false, true);
+                        (row == 0 ? 210f : -200f) + col * 10f);
                 }
             }
 
-            // Lower-mid matte-black hot-swap RAID drive chassis with dim telemetry strip.
-            b.AddBox(SubHeatsinkBlack, w.Point(rx, 3.05f * s, 0.40f), new Vector3(sideRackW - 0.10f * s, 0.78f * s, 0.36f), rot, 0.5f);
-            b.AddBox(SubChassisDark, w.Point(rx, 3.05f * s, 0.59f), new Vector3(sideRackW - 0.40f * s, 0.48f * s, 0.04f), rot, 0.6f);
-            b.AddBox(SubAccentDim, w.Point(rx, 3.05f * s, 0.62f), new Vector3(0.75f * s, 0.10f * s, 0.02f), rot, 1f);
+            AddServerBlade(b, w, rx, 3.05f * s, sideRackW - 0.10f * s, 0.80f * s, 2, (byte)(65 + side * 15));
 
             // Lower patch panel + 3 drooping jet-black catenary server cable bundles (luminous electricity only!).
             var patchY = 2.15f * s;
             b.AddBox(SubChassisDark, w.Point(rx, patchY, 0.40f), new Vector3(sideRackW - 0.10f * s, 0.54f * s, 0.36f), rot, 0.5f);
             b.AddQuad(SubServerLeds, w.Point(rx, patchY + 0.12f * s, 0.59f), w.right, w.up,
-                sideRackW - 0.44f * s, 0.18f * s, w.inward, 0.8f, 0.5f, new Color32((byte)(215 + side * 19), 255, 255, 255));
+                sideRackW - 0.44f * s, 0.18f * s, w.inward, 2f, 0.25f, new Color32((byte)(215 + side * 19), 255, 255, 255));
 
             var cableSpan = sideRackW - 0.60f * s;
             for (var c = 0; c < 3; c++)
             {
-                var x0 = rx - cableSpan * 0.48f + c * (cableSpan * 0.28f);
-                var x1 = x0 + cableSpan * 0.34f;
+                var x0 = rx - cableSpan * 0.46f + c * (cableSpan * 0.34f);
+                var x1 = x0 + cableSpan * 0.24f;
                 var sag = (0.68f + (c & 1) * 0.18f) * s;
                 var bulge = Mathf.Min(0.40f, (0.30f + (c & 1) * 0.08f) * s);
                 var cat = ComputerHardwareGeometry.BuildCatenaryPath(
                     w.Point(x0, patchY - 0.12f * s, 0.58f), w.Point(x1, patchY - 0.12f * s, 0.58f), sag, w.inward, bulge, 12);
-                b.AddTube(SubCurrentPatch, cat, 0.055f * s, 8, CableTag((side + 1) * 0.25f + c * 0.23f, (c & 1) == 0, 0.90f));
+                AddPatchLead(b, w, cat, s, (c & 1) == 0);
             }
 
             // Bottom heavy matte-black storage cabinet drawer.
             b.AddBox(SubChassisDark, w.Point(rx, 0.86f * s, 0.38f), new Vector3(sideRackW - 0.12f * s, 0.88f * s, 0.34f), rot, 0.5f);
+        }
+    }
+
+    void AddPatchLead(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, List<Vector3> path, float s, bool forward)
+    {
+        var plug = new Vector3(0.19f * s, 0.17f * s, 0.14f);
+        b.AddBox(SubMetalGunmetal, path[0], plug, w.Rotation);
+        b.AddBox(SubMetalGunmetal, path[path.Count - 1], plug, w.Rotation);
+        b.AddTube(SubCurrentPatch, path, 0.055f * s, 8, CableTag(forward, 0.90f));
+    }
+
+    static void AddServerBlade(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, float x, float y,
+        float width, float height, int portRows, byte seed)
+    {
+        var tag = new Color32(seed, 255, 255, 255);
+        Vector3 Face(float u, float v, float depth) => w.Point(x + u * width, y + v * height, depth);
+        b.AddBox(SubHeatsinkBlack, Face(0f, 0f, 0.38f), new Vector3(width, height, 0.4f), w.Rotation);
+        b.AddBox(SubChassisDark, Face(0f, 0f, 0.58f), new Vector3(width * 0.90f, height * 0.84f, 0.06f), w.Rotation);
+        b.AddQuad(SubMetalGunmetal, Face(0f, 0.46f, 0.59f), w.right, w.up, width, height * 0.035f, w.inward);
+        for (var side = -1; side <= 1; side += 2)
+        {
+            b.AddBox(SubMetalGunmetal, Face(side * 0.445f, 0f, 0.63f),
+                new Vector3(0.05f, height * 0.76f, 0.11f), w.Rotation);
+            for (var screw = -1; screw <= 1; screw += 2)
+                b.AddCylinder(SubMetalGunmetal, Face(side * 0.475f, screw * 0.29f, 0.58f),
+                    w.inward, height * 0.066f, 0.034f, 6);
+        }
+        b.AddQuad(SubServerLeds, Face(-0.37f, 0.12f, 0.62f), w.right, w.up,
+            width * 0.10f, height * 0.29f, w.inward, 0.25f, 0.5f, tag);
+
+        var ports = portRows == 2 ? 10 : 3;
+        var pitch = portRows == 2 ? 0.071f : 0.094f;
+        for (var row = 0; row < portRows; row++)
+        for (var col = 0; col < ports; col++)
+        {
+            var u = -0.255f + col * pitch;
+            var v = (row - (portRows - 1) * 0.5f) * 0.35f;
+            var portW = pitch * width * 0.88f;
+            var portH = height * (portRows == 2 ? 0.31f : 0.50f);
+            b.AddQuad(SubMetalGunmetal, Face(u, v, 0.62f), w.right, w.up, portW, portH, w.inward);
+            b.AddQuad(SubChassisDark, Face(u, v, 0.63f), w.right, w.up, portW * 0.83f, portH * 0.72f, w.inward);
+            b.AddQuad(SubChassisDark, Face(u, v, 0.635f), w.right, w.up, portW * 0.44f, portH * 0.94f, w.inward);
+        }
+        if (portRows < 2)
+        {
+            var meter = portRows == 0;
+            b.AddQuad(SubServerLeds, Face(meter ? -0.025f : 0.132f, 0f, 0.62f), w.right, w.up,
+                width * (meter ? 0.54f : 0.245f), height * (meter ? 0.68f : 0.27f), w.inward,
+                meter ? 1f : 0.5f, meter ? 1f : 0.25f, tag);
+            for (var slat = -2; slat <= 2; slat++)
+                b.AddQuad(SubHeatsinkBlack, Face(0.346f, slat * 0.135f, 0.62f), w.right, w.up,
+                    width * 0.145f, height * 0.065f, w.inward);
         }
     }
 
@@ -1474,7 +1461,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         var beamThick = 0.44f;
         for (var i = -1; i <= 1; i += 2)
         {
-            var bx = i * innerW * 0.26f;
+            var bx = i * innerW * 0.35f;
             var bz = i * innerD * 0.26f;
             b.AddBox(SubChassisDark, new Vector3(bx, height - beamDepth * 0.5f, 0f),
                 new Vector3(beamThick, beamDepth, innerD - 0.8f), Quaternion.identity, 0.4f);
@@ -1493,7 +1480,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         {
             var fx = i * 3.40f * s;
             AddCoolingFan(b, fanGlowBuilder, fans, ceilFrame, fx, 0f, 0.28f,
-                radFanSize, 0.38f, radFanSize * 0.435f, true, radSpeeds[i + 1], true);
+                radFanSize, 0.38f, radFanSize * 0.435f, true, radSpeeds[i + 1]);
         }
 
         // Dark anodized radiator fin banks flanking North and South of the overhead fans.
@@ -1508,7 +1495,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         }
 
         // OVERHEAD DARK BRAIDED CABLE HIGHWAYS (dark black cables; luminous travelling electricity only!).
-        var highwayX = new[] { -5.20f * s, -4.55f * s, 4.55f * s, 5.20f * s };
+        var highwayX = new[] { -6.55f * s, -6.00f * s, 6.00f * s, 6.55f * s };
         for (var i = 0; i < highwayX.Length; i++)
         {
             var hx = highwayX[i];
@@ -1516,7 +1503,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             {
                 new Vector3(hx, height - 0.32f, -innerD * 0.5f + 0.55f),
                 new Vector3(hx, height - 0.32f, innerD * 0.5f - 0.55f)
-            }, 0.12f * s, 0.25f, CableTag(0.11f + i * 0.24f, (i & 1) == 0, 0.96f));
+            }, 0.12f * s, 0.25f, CableTag((i & 1) == 0, 0.96f));
         }
 
         for (var side = -1; side <= 1; side += 2)
@@ -1526,18 +1513,14 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             {
                 new Vector3(-innerW * 0.5f + 0.55f, height - 0.42f, hz),
                 new Vector3(innerW * 0.5f - 0.55f, height - 0.42f, hz)
-            }, 0.105f * s, 0.25f, CableTag(0.62f + side * 0.21f, side > 0, 0.88f));
+            }, 0.105f * s, 0.25f, CableTag(side > 0, 0.88f));
         }
     }
 
-    /// <summary>
-    /// Adds a sculpted matte-black cooling fan shroud to the static mesh, an optional dim perimeter
-    /// LED halo quad, and spawns a lightweight spinning 3D black rotor sharing one of two cached meshes.
-    /// </summary>
     void AddCoolingFan(ComputerHardwareGeometry.MeshBuilder staticBuilder,
         ComputerHardwareGeometry.MeshBuilder fanGlowBuilder, List<FanSpin> fans,
         WallFrame frame, float x, float y, float depthInward, float size, float depth,
-        float boreRadius, bool nineBlades, float degreesPerSecond, bool addOpticalHalo)
+        float boreRadius, bool nineBlades, float degreesPerSecond, bool isGpu = false)
     {
         var center = frame.Point(x, y, depthInward);
         staticBuilder.AddFanHousing(SubChassisDark, center, frame.right, frame.up, frame.inward,
@@ -1555,7 +1538,20 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             }
         }
 
-        if (addOpticalHalo)
+        // The motor caps stay stationary so the hub marks remain legible at full speed.
+        var rotorRadius = boreRadius * 0.93f;
+        var hubRadius = rotorRadius * (nineBlades ? 0.26f : 0.29f);
+        var cap = center + frame.inward * (depth * 0.32f);
+        staticBuilder.AddCylinder(SubMetalGunmetal, center - frame.inward * (depth * 0.12f),
+            frame.inward, hubRadius, depth * 0.44f, 24);
+        staticBuilder.AddCylinder(SubHeatsinkBlack, cap, frame.inward, hubRadius * 0.91f, depth * 0.06f, 24);
+        if (isGpu)
+        {
+            var silver = new Color32(152, 181, 255, 72);
+            staticBuilder.AddRogInlay(SubInlay, cap + frame.inward * (depth * 0.08f), frame.right, frame.up,
+                frame.inward, hubRadius * 1.42f, silver, silver);
+        }
+        else
         {
             var haloSize = boreRadius * 2.02f;
             fanGlowBuilder.AddQuad(0, center + frame.inward * (depth * 0.28f),
@@ -1571,45 +1567,38 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         rotor.transform.localPosition = center + frame.inward * (depth * 0.06f);
         rotor.transform.localRotation = Quaternion.LookRotation(frame.inward, frame.up) *
             Quaternion.Euler(0f, 0f, (fans.Count * 37f) % 360f);
-        var rotorRadius = boreRadius * 0.93f;
         rotor.transform.localScale = new Vector3(rotorRadius, rotorRadius, Mathf.Clamp(depth * 0.72f, 0.14f, 0.34f));
 
         rotor.GetComponent<MeshFilter>().sharedMesh = nineBlades ? m_LargeRotorMesh : m_SmallRotorMesh;
         var mr = rotor.GetComponent<MeshRenderer>();
-        mr.sharedMaterial = m_FanBladeMat;
+        mr.sharedMaterial = isGpu ? m_GpuBladeMat : m_FanBladeMat;
         mr.shadowCastingMode = ShadowCastingMode.Off;
         mr.receiveShadows = false;
 
         fans.Add(new FanSpin { transform = rotor.transform, degreesPerSecond = degreesPerSecond });
     }
 
-    void AddRamModule(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, float x, float y,
-        float width, float height, bool horizontal, float phase)
+    static void AddRamModule(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, int slot, float s)
     {
         var rot = w.Rotation;
-        // Matte-black anodized DDR5 heat spreader with dark gunmetal bevel.
-        b.AddBox(SubHeatsinkBlack, w.Point(x, y, 0.16f), new Vector3(width, height, 0.24f), rot, 0.6f);
-        b.AddBox(SubChassisDark, w.Point(x, y, 0.25f), new Vector3(width * 0.84f, height * 0.88f, 0.12f), rot, 0.6f);
-
-        // Very thin dark spine light strip carrying subtle data pulses under load.
-        var tag = CableTag(phase, true, 0.80f);
-        if (horizontal)
+        var x = (2.73f + slot * 0.64f) * s;
+        var y = 6.36f * s;
+        b.AddBox(SubHeatsinkBlack, w.Point(x, y, 0.21f), new Vector3(0.42f * s, 4.12f * s, 0.36f), rot, 0.6f);
+        b.AddBox(SubChassisDark, w.Point(x, y, 0.39f), new Vector3(0.32f * s, 3.96f * s, 0.06f), rot, 0.6f);
+        for (var chip = -3; chip <= 3; chip++)
         {
-            var span = width * 0.44f;
-            b.AddTube(SubCurrentRam, new List<Vector3>
-            {
-                w.Point(x - span, y, 0.31f),
-                w.Point(x + span, y, 0.31f)
-            }, height * 0.11f, 8, tag);
+            b.AddBox(SubHeatsinkBlack, w.Point(x, y + chip * 0.51f * s, 0.43f),
+                new Vector3(0.22f * s, 0.39f * s, 0.035f), rot);
         }
-        else
+        var mid = Color32.Lerp(Violet, Blue, slot / 3f);
+        for (var side = -1; side <= 1; side += 2)
         {
-            var span = height * 0.45f;
-            b.AddTube(SubCurrentRam, new List<Vector3>
-            {
-                w.Point(x, y - span, 0.31f),
-                w.Point(x, y + span, 0.31f)
-            }, width * 0.12f, 8, tag);
+            b.AddBox(SubMetalGunmetal, w.Point(x, y + side * 2.18f * s, 0.23f),
+                new Vector3(0.46f * s, 0.18f * s, 0.34f), rot);
+            var edge = x + side * 0.17f * s;
+            var split = w.Point(edge, y + (slot - 1.5f) * 0.32f * s, 0.43f);
+            b.AddLightStrip(SubInlay, w.Point(edge, y - 1.96f * s, 0.43f), split, w.inward, 0.054f * s, Pink, mid);
+            b.AddLightStrip(SubInlay, split, w.Point(edge, y + 1.96f * s, 0.43f), w.inward, 0.054f * s, mid, Cyan);
         }
     }
 
@@ -1629,13 +1618,12 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         }
     }
 
-    static Color32 CableTag(float phase01, bool forward, float weight01)
+    Color32 CableTag(bool forward, float weight)
     {
-        return new Color32(
-            (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Repeat(phase01, 1f) * 255f), 0, 255),
-            (byte)(forward ? 255 : 0),
-            (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(weight01) * 255f), 0, 255),
-            255);
+        // Odd strides give each sleeve a distinct phase and rate without per-cable materials.
+        var index = ++m_CableIndex;
+        return new Color32((byte)((index * 157) & 255), (byte)(forward ? 255 : 0),
+            (byte)Mathf.RoundToInt(weight * 255f), (byte)((index * 73) & 255));
     }
 
     void Release()
@@ -1644,15 +1632,14 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             m_Root.SetActive(false);
         Dispose(m_Root);
         Dispose(m_StaticMesh);
-        Dispose(m_CpuMesh);
         Dispose(m_FanGlowMesh);
         Dispose(m_LargeRotorMesh);
         Dispose(m_SmallRotorMesh);
         Dispose(m_PcbTex);
         Dispose(m_BrushedTex);
-        Dispose(m_CpuTex);
+        Dispose(m_BladeLightTex);
         Dispose(m_FanBladeMat);
-        Dispose(m_CpuMat);
+        Dispose(m_GpuBladeMat);
         Dispose(m_FanGlowMat);
         if (m_StaticMaterials != null)
             foreach (var mat in m_StaticMaterials)
@@ -1660,24 +1647,19 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
 
         m_Root = null;
         m_StaticMesh = null;
-        m_CpuMesh = null;
         m_FanGlowMesh = null;
         m_LargeRotorMesh = null;
         m_SmallRotorMesh = null;
         m_PcbTex = null;
         m_BrushedTex = null;
-        m_CpuTex = null;
+        m_BladeLightTex = null;
         m_StaticMaterials = null;
         m_CableMat = null;
         m_PatchMat = null;
-        m_RamMat = null;
         m_FanBladeMat = null;
-        m_CpuMat = null;
+        m_GpuBladeMat = null;
         m_FanGlowMat = null;
-        m_CpuTempCanvas = null;
-        m_CpuTempRingFill = null;
         m_CpuTempText = null;
-        m_CpuStatusText = null;
         m_Fans = null;
     }
 

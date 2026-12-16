@@ -3,8 +3,8 @@ Shader "DesktopAI/HardwareServerLeds"
     Properties
     {
         _PanelColor ("Rack Faceplate Color", Color) = (0.014, 0.016, 0.020, 1)
-        _GreenLed ("Activity Green LED", Color) = (0.14, 0.82, 0.40, 1)
-        _CyanLed ("Link Cyan LED", Color) = (0.16, 0.74, 0.96, 1)
+        _GreenLed ("Activity Green LED", Color) = (0.44, 0.98, 0.62, 1)
+        _CyanLed ("Link Cyan LED", Color) = (0.21, 0.78, 1.0, 1)
         _AmberLed ("IO Amber LED", Color) = (0.96, 0.62, 0.14, 1)
         _Columns ("LED Columns", Float) = 28.0
         _Rows ("LED Rows", Float) = 4.0
@@ -95,30 +95,21 @@ Shader "DesktopAI/HardwareServerLeds"
                 float2 cell = floor(IN.uv * grid);
                 float2 local = frac(IN.uv * grid) - 0.5;
 
-                // Subtle dark rack slot recesses and port bezels.
-                float portBox = step(abs(local.x), 0.36) * step(abs(local.y), 0.32);
-                half3 baseCol = _PanelColor.rgb * (1.0 - 0.42 * portBox);
+                // Adjacent ports share a link color; each column has its own activity level.
+                float bay = floor(IN.color.r * 255.0 + 0.5);
+                float2 seed = float2(cell.x, bay);
+                float rate = 0.8 + Hash21(seed) * 2.4;
+                float tick = floor(_Time.y * rate + bay);
+                float level = Hash21(seed + tick * 0.17);
+                float active = step(cell.y + 0.5, level * (_Rows + 0.5));
+                float group = Hash21(float2(floor(cell.x / 3.0), bay));
+                half3 ledColor = group < 0.56 ? _GreenLed.rgb : (group < 0.96 ? _CyanLed.rgb : _AmberLed.rgb);
 
-                // Deterministic seed per bay (via vertex color R) + per LED cell.
-                float2 seed = cell + floor(IN.color.r * 53.0);
-                float rnd = Hash21(seed);
-                float present = step(0.28, rnd);
-
-                // Asynchronous blinking rates per LED (some steady, some blinking fast like switch traffic).
-                float blinkRate = 1.2 + Hash21(seed + 7.1) * 7.5;
-                float tick = floor(_Time.y * blinkRate + rnd * 19.0);
-                float blink = rnd > 0.78 ? 1.0 : step(0.42, Hash21(seed + tick * 0.17));
-
-                // Color mix: mostly dim emerald green & ice cyan, occasional warm amber drive I/O.
-                half3 ledColor = rnd < 0.62 ? _GreenLed.rgb : (rnd < 0.90 ? _CyanLed.rgb : _AmberLed.rgb);
-
-                // Crisp small LED diode + soft optical halo around each active diode.
-                float d = length(local * float2(1.0, 1.35));
-                float diode = smoothstep(0.16, 0.05, d);
-                float halo = exp(-d * 5.2) * 0.42;
-
-                half3 glow = ledColor * (diode + halo) * present * blink * _Intensity;
-                half3 finalCol = baseCol + glow;
+                float d = length(max(abs(local) - float2(0.20, 0.10), 0.0));
+                float diode = 1.0 - smoothstep(0.035, 0.14, d);
+                float halo = exp2(-d * 9.0);
+                half3 glow = (ledColor * (0.58 * halo + 0.70 * diode) + 0.24 * diode) * active * _Intensity;
+                half3 finalCol = _PanelColor.rgb * (1.0 - 0.5 * diode) + glow;
                 finalCol = MixFog(finalCol, IN.fogFactor);
                 return half4(finalCol, 1.0);
             }

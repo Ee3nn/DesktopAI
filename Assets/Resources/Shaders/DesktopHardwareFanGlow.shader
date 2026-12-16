@@ -87,7 +87,7 @@ Shader "DesktopAI/HardwareFanGlow"
                 // Clean circular mask inside the square fan bore.
                 float outerClip = 1.0 - smoothstep(0.95, 1.0, r);
 
-                // Crisp thin LED perimeter ring (Lian Li / ROG Astral aesthetic) so black blades stay dark and readable.
+                // Keep the perimeter highlights just outside the luminous blade tips.
                 float ringDist = abs(r - _RingRadius);
                 float ringCore = exp(-ringDist * 30.0);
                 float inwardSpill = smoothstep(0.58, _RingRadius, r) * exp(-max(0.0, _RingRadius - r) * 6.5) * (1.0 - smoothstep(_RingRadius, 0.99, r));

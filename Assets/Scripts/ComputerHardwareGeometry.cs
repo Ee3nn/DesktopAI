@@ -10,7 +10,7 @@ internal static class ComputerHardwareGeometry
     {
         readonly List<Vector3> m_Vertices = new(4096);
         readonly List<Vector3> m_Normals = new(4096);
-        readonly List<Vector2> m_Uvs = new(4096);
+        readonly List<Vector3> m_Uvs = new(4096);
         readonly List<Color32> m_Colors = new(4096);
         readonly List<int>[] m_Submeshes;
 
@@ -22,7 +22,8 @@ internal static class ComputerHardwareGeometry
         }
 
         public void AddQuad(int submesh, Vector3 a, Vector3 b, Vector3 c, Vector3 d,
-            Vector3 outwardNormal, Vector2 uvA, Vector2 uvB, Vector2 uvC, Vector2 uvD, Color32 color)
+            Vector3 outwardNormal, Vector3 uvA, Vector3 uvB, Vector3 uvC, Vector3 uvD,
+            Color32 color, Color32? endColor = null)
         {
             var n = outwardNormal.sqrMagnitude > 1e-6f ? outwardNormal.normalized : Vector3.Cross(b - a, c - a).normalized;
             var flip = Vector3.Dot(Vector3.Cross(b - a, c - a), n) < 0f;
@@ -41,8 +42,8 @@ internal static class ComputerHardwareGeometry
             m_Uvs.Add(uvD);
             m_Colors.Add(color);
             m_Colors.Add(color);
-            m_Colors.Add(color);
-            m_Colors.Add(color);
+            m_Colors.Add(endColor ?? color);
+            m_Colors.Add(endColor ?? color);
 
             var tris = m_Submeshes[submesh];
             if (!flip)
@@ -91,6 +92,44 @@ internal static class ComputerHardwareGeometry
             AddQuad(submesh, center - r * hx, f, u, size.z, size.y, -r, tz, ty, c32);
             AddQuad(submesh, center + u * hy, r, -f, size.x, size.z, u, tx, tz, c32);
             AddQuad(submesh, center - u * hy, r, f, size.x, size.z, -u, tx, tz, c32);
+        }
+
+        public void AddLightStrip(int submesh, Vector3 start, Vector3 end, Vector3 normal, float width,
+            Color32 startColor, Color32 endColor)
+        {
+            // Leave room on each side of the emitter for the optical falloff.
+            var across = Vector3.Cross(normal, end - start).normalized * (width * 3f);
+            AddQuad(submesh, start - across, start + across, end + across, end - across, normal,
+                Vector2.zero, Vector2.up, Vector2.one, Vector2.right, startColor, endColor);
+        }
+
+        public void AddRogInlay(int submesh, Vector3 center, Vector3 right, Vector3 up, Vector3 normal,
+            float width, Color32 from, Color32 to)
+        {
+            // The same wing and eye facets fit the hub caps and the larger I/O shields.
+            Vector3 Point((float x, float y) p) => center + (right * (p.x - 15f) + up * (11f - p.y)) * (width / 30f);
+            void Facet((float x, float y) a, (float x, float y) b, (float x, float y) c, (float x, float y) d)
+            {
+                var core = Vector2.one * 0.5f;
+                AddQuad(submesh, Point(a), Point(b), Point(c), Point(d), normal, core, core, core, core,
+                    Color32.Lerp(from, to, (a.x + b.x) / 60f), Color32.Lerp(from, to, (c.x + d.x) / 60f));
+            }
+
+            var softLeft = from;
+            var softRight = to;
+            softLeft.a /= 10;
+            softRight.a /= 10;
+            AddLightStrip(submesh, Point((6, 15)), Point((26, 4)), normal, width * 0.15f, softLeft, softRight);
+            Facet((0, 11), (3, 15), (6.3f, 16.4f), (6, 14));
+            Facet((4, 11), (6, 14), (8, 13), (7, 12));
+            Facet((6, 14), (7, 22), (9, 15), (8, 13));
+            Facet((8, 13), (9, 15), (17, 7), (15, 5));
+            Facet((15, 5), (17, 7), (30, 0), (22, 1));
+            Facet((10, 17), (13, 17), (20, 11), (18, 10));
+            Facet((18, 10), (20, 11), (28, 6), (30, 3));
+            Facet((10, 17), (15, 20), (22, 20), (21, 17));
+            Facet((21, 17), (22, 20), (27, 9), (23, 14));
+            Facet((19, 13), (23, 14), (27, 9), (27, 9));
         }
 
         public void AddCylinder(int submesh, Vector3 baseCenter, Vector3 axis, float radius, float height,
@@ -273,7 +312,7 @@ internal static class ComputerHardwareGeometry
 
         /// <summary>
         /// Extrudes a smooth 3D circular conduit/cable tube along a polyline using parallel-transport
-        /// frames and continuous arc-length UVs so shader current pulses flow seamlessly around bends.
+        /// frames. UV.x measures metres for the braid; UV.z runs once from 0 to 1 along the whole tube.
         /// </summary>
         public void AddTube(int submesh, IReadOnlyList<Vector3> points, float radius,
             int radialSegments, Color32 vertexColor)
@@ -321,6 +360,9 @@ internal static class ComputerHardwareGeometry
                 }
             }
 
+            var length = arcLength[count - 1];
+            if (length <= 0f)
+                throw new System.ArgumentException("A cable path must have nonzero length.", nameof(points));
             for (var i = 0; i < count - 1; i++)
             {
                 var p0 = points[i];
@@ -351,8 +393,8 @@ internal static class ComputerHardwareGeometry
                     var vCoord1 = (s + 1) / (float)radialSegments;
 
                     AddQuad(submesh, v0, v1, v2, v3, nm,
-                        new Vector2(u0, vCoord0), new Vector2(u1, vCoord0),
-                        new Vector2(u1, vCoord1), new Vector2(u0, vCoord1), vertexColor);
+                        new Vector3(u0, vCoord0, u0 / length), new Vector3(u1, vCoord0, u1 / length),
+                        new Vector3(u1, vCoord1, u1 / length), new Vector3(u0, vCoord1, u0 / length), vertexColor);
                 }
             }
         }
@@ -388,14 +430,7 @@ internal static class ComputerHardwareGeometry
     {
         var builder = new MeshBuilder(1);
 
-        // Brushed center motor hub facing +Z.
-        builder.AddCylinder(0, new Vector3(0f, 0f, -thickness * 0.45f), Vector3.forward,
-            hubRadius, thickness * 0.9f, 16, false, true);
-        // Subtle hub front rim bevel ring.
-        builder.AddCylinder(0, new Vector3(0f, 0f, thickness * 0.45f), Vector3.forward,
-            hubRadius * 0.72f, thickness * 0.16f, 16, false, true);
-
-        const int radialSteps = 4;
+        const int radialSteps = 7;
         var span = radius - hubRadius * 0.92f;
         var bladeHalfThick = thickness * 0.08f;
 
@@ -411,28 +446,29 @@ internal static class ComputerHardwareGeometry
                 SampleBlade(baseAngle, hubRadius, span, thickness, t0, out var l0, out var tr0, out var n0);
                 SampleBlade(baseAngle, hubRadius, span, thickness, t1, out var l1, out var tr1, out var n1);
                 var faceN = (n0 + n1).normalized;
-                var off = faceN * bladeHalfThick;
+                var off0 = n0 * bladeHalfThick;
+                var off1 = n1 * bladeHalfThick;
 
                 // Front aerodynamic face (+Z side) and back face (-Z side).
-                builder.AddQuad(0, l0 + off, l1 + off, tr1 + off, tr0 + off, faceN,
+                builder.AddQuad(0, l0 + off0, l1 + off1, tr1 + off1, tr0 + off0, faceN,
                     new Vector2(t0, 0f), new Vector2(t1, 0f), new Vector2(t1, 1f), new Vector2(t0, 1f),
                     new Color32(255, 255, 255, 255));
-                builder.AddQuad(0, tr0 - off, tr1 - off, l1 - off, l0 - off, -faceN,
+                builder.AddQuad(0, tr0 - off0, tr1 - off1, l1 - off1, l0 - off0, -faceN,
                     new Vector2(t0, 1f), new Vector2(t1, 1f), new Vector2(t1, 0f), new Vector2(t0, 0f),
                     new Color32(255, 255, 255, 255));
 
                 // Leading and trailing edges so blades have real metallic depth from side angles.
                 var leadDir = (l0 - tr0).normalized;
-                builder.AddQuad(0, l0 - off, l1 - off, l1 + off, l0 + off, leadDir,
-                    Vector2.zero, Vector2.right, Vector2.one, Vector2.up, new Color32(255, 255, 255, 255));
-                builder.AddQuad(0, tr0 + off, tr1 + off, tr1 - off, tr0 - off, -leadDir,
-                    Vector2.zero, Vector2.right, Vector2.one, Vector2.up, new Color32(255, 255, 255, 255));
+                builder.AddQuad(0, l0 - off0, l1 - off1, l1 + off1, l0 + off0, leadDir,
+                    Vector2.zero, Vector2.right, Vector2.right, Vector2.zero, new Color32(255, 255, 255, 255));
+                builder.AddQuad(0, tr0 + off0, tr1 + off1, tr1 - off1, tr0 - off0, -leadDir,
+                    Vector2.up, Vector2.one, Vector2.one, Vector2.up, new Color32(255, 255, 255, 255));
 
                 if (step == radialSteps - 1)
                 {
                     var tipDir = (l1 + tr1).normalized;
-                    builder.AddQuad(0, l1 - off, tr1 - off, tr1 + off, l1 + off, tipDir,
-                        Vector2.zero, Vector2.right, Vector2.one, Vector2.up, new Color32(255, 255, 255, 255));
+                    builder.AddQuad(0, l1 - off1, tr1 - off1, tr1 + off1, l1 + off1, tipDir,
+                        Vector2.right, Vector2.one, Vector2.one, Vector2.right, new Color32(255, 255, 255, 255));
                 }
             }
         }
@@ -445,10 +481,10 @@ internal static class ComputerHardwareGeometry
     {
         var r = hubRadius * 0.92f + span * t;
         // Swept curve typical of high-static-pressure GPU / radiator fans.
-        var sweep = baseAngle + 0.42f * t * t;
+        var sweep = baseAngle + 0.64f * t * t;
         var radial = new Vector3(Mathf.Cos(sweep), Mathf.Sin(sweep), 0f);
         var tangent = new Vector3(-Mathf.Sin(sweep), Mathf.Cos(sweep), 0f);
-        var chord = (0.28f + 0.34f * Mathf.Sin(t * Mathf.PI * 0.85f)) * (hubRadius + span) * 0.56f;
+        var chord = r * (0.51f + 0.19f * Mathf.Sin(t * Mathf.PI));
         var pitch = Mathf.Lerp(0.56f, 0.34f, t); // Steep near hub, flatter near tip.
         var halfChord = tangent * (Mathf.Cos(pitch) * chord * 0.5f) +
             Vector3.forward * (Mathf.Sin(pitch) * Mathf.Min(chord * 0.42f, thickness * 0.44f));
@@ -550,11 +586,11 @@ internal static class ComputerHardwareGeometry
         };
 
         var pixels = new Color32[size * size];
-        var baseDark = new Color(0.014f, 0.015f, 0.018f, 1f);
-        var weaveLight = new Color(0.022f, 0.024f, 0.028f, 1f);
-        var traceTone = new Color(0.046f, 0.050f, 0.058f, 1f);
-        var padMetal = new Color(0.145f, 0.155f, 0.172f, 1f);
-        var smdBody = new Color(0.008f, 0.009f, 0.011f, 1f);
+        var baseDark = new Color(0.108f, 0.13f, 0.155f);
+        var weaveLight = new Color(0.15f, 0.17f, 0.20f);
+        var traceTone = new Color(0.21f, 0.255f, 0.29f);
+        var padMetal = new Color(0.42f, 0.48f, 0.54f);
+        var smdBody = new Color(0.036f, 0.042f, 0.054f);
 
         // Base matte obsidian fiberglass weave.
         for (var y = 0; y < size; y++)
@@ -667,183 +703,34 @@ internal static class ComputerHardwareGeometry
         return tex;
     }
 
-    /// <summary>
-    /// Procedural 4-channel RGBA CPU circuit die map driving DesktopAI/HardwareCpuCore:
-    /// R = crisp 45-degree radiating bus traces, G = normalized radial propagation distance,
-    /// B = central processor core & ALU/cache blocks, A = soft optical halo around traces.
-    /// </summary>
-    public static Texture2D CreateCpuCircuitTexture(int size = 512)
+    public static Texture2D CreateBladeLightTexture()
     {
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
+        const int size = 64;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
         {
-            name = "Hardware CPU Circuit Map",
+            name = "Fan Blade Edge Light",
             hideFlags = HideFlags.HideAndDontSave,
             wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear,
-            anisoLevel = 4
+            filterMode = FilterMode.Trilinear
         };
 
-        var trace = new float[size * size];
-        var coreAlu = new float[size * size];
-        var distMap = new float[size * size];
-
-        var half = size * 0.5f;
-        for (var y = 0; y < size; y++)
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var dx = (x - half) / half;
-                var dy = (y - half) / half;
-                distMap[y * size + x] = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy));
-            }
-        }
-
-        void DrawSegment(float x0, float y0, float x1, float y1, float halfWidth)
-        {
-            var px0 = x0 * size;
-            var py0 = y0 * size;
-            var px1 = x1 * size;
-            var py1 = y1 * size;
-            var minX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(px0, px1) - halfWidth - 2));
-            var maxX = Mathf.Min(size - 1, Mathf.CeilToInt(Mathf.Max(px0, px1) + halfWidth + 2));
-            var minY = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(py0, py1) - halfWidth - 2));
-            var maxY = Mathf.Min(size - 1, Mathf.CeilToInt(Mathf.Max(py0, py1) + halfWidth + 2));
-            var vx = px1 - px0;
-            var vy = py1 - py0;
-            var len2 = Mathf.Max(1e-4f, vx * vx + vy * vy);
-
-            for (var y = minY; y <= maxY; y++)
-            {
-                for (var x = minX; x <= maxX; x++)
-                {
-                    var t = Mathf.Clamp01(((x - px0) * vx + (y - py0) * vy) / len2);
-                    var cx = px0 + vx * t;
-                    var cy = py0 + vy * t;
-                    var d = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
-                    var alpha = Mathf.Clamp01(1f - (d - halfWidth) / 1.4f);
-                    var idx = y * size + x;
-                    if (alpha > trace[idx])
-                        trace[idx] = alpha;
-                }
-            }
-        }
-
-        void DrawRect(float[] buffer, float xMin, float yMin, float xMax, float yMax, float val)
-        {
-            var ix0 = Mathf.Clamp(Mathf.RoundToInt(xMin * size), 0, size - 1);
-            var ix1 = Mathf.Clamp(Mathf.RoundToInt(xMax * size), 0, size - 1);
-            var iy0 = Mathf.Clamp(Mathf.RoundToInt(yMin * size), 0, size - 1);
-            var iy1 = Mathf.Clamp(Mathf.RoundToInt(yMax * size), 0, size - 1);
-            for (var y = iy0; y <= iy1; y++)
-                for (var x = ix0; x <= ix1; x++)
-                    buffer[y * size + x] = Mathf.Max(buffer[y * size + x], val);
-        }
-
-        void DrawSymPolyline(Vector2[] pts, float halfWidth)
-        {
-            // Mirror across all 4 quadrants AND 90-degree rotation for crisp symmetrical CPU routing.
-            for (var qx = -1; qx <= 1; qx += 2)
-            for (var qy = -1; qy <= 1; qy += 2)
-            for (var swap = 0; swap < 2; swap++)
-            {
-                for (var i = 0; i < pts.Length - 1; i++)
-                {
-                    var a = pts[i];
-                    var b = pts[i + 1];
-                    var ax = swap == 0 ? a.x * qx : a.y * qx;
-                    var ay = swap == 0 ? a.y * qy : a.x * qy;
-                    var bx = swap == 0 ? b.x * qx : b.y * qx;
-                    var by = swap == 0 ? b.y * qy : b.x * qy;
-                    DrawSegment(0.5f + ax, 0.5f + ay, 0.5f + bx, 0.5f + by, halfWidth);
-                }
-            }
-        }
-
-        // Symmetrical 45-degree radiating CPU bus pathways (Photo 1 inspired circuit web).
-        DrawSymPolyline(new[] { new Vector2(0.02f, 0.08f), new Vector2(0.02f, 0.24f), new Vector2(0.07f, 0.29f), new Vector2(0.07f, 0.45f) }, 2.1f);
-        DrawSymPolyline(new[] { new Vector2(0.05f, 0.08f), new Vector2(0.05f, 0.19f), new Vector2(0.15f, 0.29f), new Vector2(0.15f, 0.45f) }, 1.9f);
-        DrawSymPolyline(new[] { new Vector2(0.08f, 0.08f), new Vector2(0.14f, 0.14f), new Vector2(0.24f, 0.24f), new Vector2(0.24f, 0.45f) }, 1.8f);
-        DrawSymPolyline(new[] { new Vector2(0.08f, 0.05f), new Vector2(0.18f, 0.05f), new Vector2(0.32f, 0.19f), new Vector2(0.32f, 0.45f) }, 1.7f);
-        DrawSymPolyline(new[] { new Vector2(0.08f, 0.02f), new Vector2(0.26f, 0.02f), new Vector2(0.39f, 0.15f), new Vector2(0.39f, 0.38f), new Vector2(0.45f, 0.44f) }, 1.5f);
-        // Secondary fine branching interconnects.
-        DrawSymPolyline(new[] { new Vector2(0.15f, 0.29f), new Vector2(0.20f, 0.34f), new Vector2(0.20f, 0.45f) }, 1.2f);
-        DrawSymPolyline(new[] { new Vector2(0.24f, 0.24f), new Vector2(0.36f, 0.24f), new Vector2(0.45f, 0.33f) }, 1.2f);
-        DrawSymPolyline(new[] { new Vector2(0.12f, 0.12f), new Vector2(0.12f, 0.20f), new Vector2(0.04f, 0.28f), new Vector2(0.04f, 0.45f) }, 1.1f);
-
-        // Central quantum-processor core die emblem (layered geometric chip square + micro-core grid).
-        DrawRect(coreAlu, 0.43f, 0.43f, 0.57f, 0.57f, 0.42f);
-        DrawRect(coreAlu, 0.455f, 0.455f, 0.545f, 0.545f, 0.95f);
-        // Carve crisp dark channel inside the central core so it looks like a real multi-core AI processor.
-        for (var y = Mathf.RoundToInt(0.472f * size); y <= Mathf.RoundToInt(0.528f * size); y++)
-            for (var x = Mathf.RoundToInt(0.472f * size); x <= Mathf.RoundToInt(0.528f * size); x++)
-            {
-                var cx = Mathf.Abs(x - half) / size;
-                var cy = Mathf.Abs(y - half) / size;
-                if ((cx < 0.005f || cy < 0.005f) || (cx > 0.019f && cy > 0.019f))
-                    coreAlu[y * size + x] = 0.12f;
-            }
-        // Central core frame border.
-        DrawSegment(0.42f, 0.42f, 0.58f, 0.42f, 2.2f);
-        DrawSegment(0.58f, 0.42f, 0.58f, 0.58f, 2.2f);
-        DrawSegment(0.58f, 0.58f, 0.42f, 0.58f, 2.2f);
-        DrawSegment(0.42f, 0.58f, 0.42f, 0.42f, 2.2f);
-
-        // Outer ALU / L2 cache register blocks in the 4 corners that flicker independently in the shader.
-        var aluCoords = new[]
-        {
-            new Vector2(0.28f, 0.35f), new Vector2(0.35f, 0.28f),
-            new Vector2(0.11f, 0.37f), new Vector2(0.37f, 0.11f),
-            new Vector2(0.20f, 0.16f), new Vector2(0.16f, 0.20f)
-        };
-        foreach (var p in aluCoords)
-        {
-            for (var qx = -1; qx <= 1; qx += 2)
-            for (var qy = -1; qy <= 1; qy += 2)
-            {
-                var cx = 0.5f + p.x * qx;
-                var cy = 0.5f + p.y * qy;
-                DrawRect(coreAlu, cx - 0.014f, cy - 0.014f, cx + 0.014f, cy + 0.014f, 0.88f);
-            }
-        }
-
-        // Fast separable box-blur halo channel (A) around traces and ALU pads for bloom-free glow.
-        var haloTemp = new float[size * size];
-        var halo = new float[size * size];
-        const int blurRadius = 6;
-        for (var y = 0; y < size; y++)
-        {
-            var row = y * size;
-            for (var x = 0; x < size; x++)
-            {
-                var sum = 0f;
-                for (var k = -blurRadius; k <= blurRadius; k++)
-                {
-                    var sx = Mathf.Clamp(x + k, 0, size - 1);
-                    sum += Mathf.Max(trace[row + sx], coreAlu[row + sx] * 0.8f);
-                }
-                haloTemp[row + x] = sum / (blurRadius * 2 + 1);
-            }
-        }
-        for (var y = 0; y < size; y++)
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var sum = 0f;
-                for (var k = -blurRadius; k <= blurRadius; k++)
-                {
-                    var sy = Mathf.Clamp(y + k, 0, size - 1);
-                    sum += haloTemp[sy * size + x];
-                }
-                halo[y * size + x] = Mathf.Clamp01(sum / (blurRadius * 2 + 1) * 1.45f);
-            }
-        }
-
+        // Blade UVs run hub-to-tip and leading-to-trailing edge, so the light rotates with the vane.
         var pixels = new Color32[size * size];
-        for (var i = 0; i < pixels.Length; i++)
-            pixels[i] = new Color(trace[i], distMap[i], coreAlu[i], halo[i]);
-
+        var edge = new Color(0.22f, 0.68f, 1f);
+        for (var y = 0; y < size; y++)
+        {
+            var v = y / (size - 1f);
+            for (var x = 0; x < size; x++)
+            {
+                var u = x / (size - 1f);
+                var distance = Mathf.Min(Mathf.Min(v, 1f - v), (1f - u) * 2f);
+                var face = Color.Lerp(new Color(0.009f, 0.018f, 0.06f), new Color(0.018f, 0.095f, 0.18f),
+                    u * (1f - 0.5f * v));
+                pixels[y * size + x] = Color.Lerp(face, edge, Mathf.Exp(-distance * 30f));
+            }
+        }
         tex.SetPixels32(pixels);
-        tex.Apply(true, false);
+        tex.Apply(true, true);
         return tex;
     }
 }

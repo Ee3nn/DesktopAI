@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -279,12 +280,14 @@ public sealed class ComputerHardwareEnclosureTests
         var ground = (Component)Object.FindFirstObjectByType(BoundaryType);
         var enclosure = (Behaviour)ground.GetComponent(EnclosureType);
         var originalScale = ground.transform.localScale;
-        ground.transform.localScale = new Vector3(originalScale.x * 1.25f, originalScale.y, originalScale.z * 0.9f);
-        yield return null;
-        yield return null;
-
-        AssertEnclosure(ground, "Resized Ground");
-        Assert.That(CountChildrenNamed(ground.transform, "Computer Hardware Enclosure"), Is.EqualTo(1));
+        foreach (var factor in new[] { new Vector3(1.25f, 1f, 0.9f), new Vector3(0.8f, 1f, 1.2f) })
+        {
+            ground.transform.localScale = Vector3.Scale(originalScale, factor);
+            yield return null;
+            yield return null;
+            AssertEnclosure(ground, "Resized Ground");
+            Assert.That(CountChildrenNamed(ground.transform, "Computer Hardware Enclosure"), Is.EqualTo(1));
+        }
 
         enclosure.enabled = false;
         yield return null;
@@ -430,30 +433,71 @@ public sealed class ComputerHardwareEnclosureTests
 
     static void AssertRackConnections(Transform root, Transform gpu)
     {
-        var ports = root.Find("Rack Port Labels").GetComponentsInChildren<Text>();
-        var receiver = root.Find("USB Receiver");
-        Assert.That(receiver, Is.Not.Null);
-        Assert.That(Array.Exists(ports, p => p.text == "USB-A" &&
-            Vector3.Distance(p.transform.position, receiver.position) < 0.8f), Is.True, "Receiver must sit on a USB-A socket.");
-        Assert.That(Array.Exists(ports, p => p.text == "USB-C"), Is.True);
-        Assert.That(Array.Exists(ports, p => p.text == "HDMI"), Is.True);
-        var displayPorts = new List<Vector3>();
-        foreach (var port in ports)
-            if (port.text == "DP")
-                displayPorts.Add(root.InverseTransformPoint(port.transform.position));
-        Assert.That(displayPorts, Is.Not.Empty);
-
-        // The two ends of a continuous cable share a timing tag even across a corner.
+        Assert.That(root.Find("Rack Port Labels"), Is.Null);
+        Assert.That(Array.Exists(root.GetComponentsInChildren<Text>(true),
+            t => t.text is "2.4G" or "USB-A" or "USB-C" or "HDMI" or "DP"), Is.False);
         var chassis = root.Find("Static Hardware Chassis");
         var mesh = chassis.GetComponent<MeshFilter>().sharedMesh;
         var materials = chassis.GetComponent<MeshRenderer>().sharedMaterials;
         var vertices = mesh.vertices;
+        var bezel = mesh.GetTriangles(Array.FindIndex(materials, m => m.name == "Hardware Ice Blue Bezel"));
+        var west = float.MaxValue;
+        foreach (var i in bezel)
+            west = Mathf.Min(west, vertices[i].x);
+
+        // Join the triangles of each separate rim, not the now-retired text labels.
+        var rims = new List<HashSet<Vector3>>();
+        for (var i = 0; i < bezel.Length; i += 3)
+        {
+            if (vertices[bezel[i]].x > west + 0.001f)
+                continue;
+            var rim = new HashSet<Vector3> { vertices[bezel[i]], vertices[bezel[i + 1]], vertices[bezel[i + 2]] };
+            for (var j = rims.Count - 1; j >= 0; j--)
+            {
+                if (!rim.Overlaps(rims[j])) continue;
+                rim.UnionWith(rims[j]);
+                rims.RemoveAt(j);
+            }
+            rims.Add(rim);
+        }
+        var sockets = rims.ConvertAll(points =>
+        {
+            var bounds = new Bounds(points.First(), Vector3.zero);
+            foreach (var p in points)
+                bounds.Encapsulate(p);
+            return (sides: points.Count / 2, bounds);
+        });
+        Assert.That(sockets.ConvertAll(p => p.sides), Is.EquivalentTo(new[] { 4, 4, 14, 14, 6, 5 }),
+            "Two rectangular USB-A, two rounded USB-C, one double-chamfer HDMI and one single-chamfer DP.");
+        var usbA = sockets.FindAll(p => p.sides == 4);
+        var displayPort = sockets.Find(p => p.sides == 5).bounds;
+        foreach (var display in sockets.FindAll(p => p.sides is 5 or 6))
+        foreach (var usb in sockets.FindAll(p => p.sides is 4 or 14))
+        {
+            Assert.That(display.bounds.size.z, Is.GreaterThan(usb.bounds.size.z));
+            Assert.That(display.bounds.size.y, Is.GreaterThan(usb.bounds.size.y));
+        }
+        var inlays = mesh.GetTriangles(Array.FindIndex(materials, m => m.shader.name == "DesktopAI/HardwareInlay"));
+        var receivers = 0;
+        foreach (var (_, socket) in usbA)
+        {
+            var tip = new Bounds(socket.center + Vector3.right * 0.38f, socket.size + Vector3.right * 0.18f);
+            if (!Array.Exists(vertices, tip.Contains)) continue;
+            receivers++;
+            Assert.That(Array.Exists(inlays, i => tip.Contains(vertices[i])), Is.False, "Receiver should be unlit.");
+        }
+        Assert.That(receivers, Is.EqualTo(1));
+
+        // The two ends of a continuous cable share a timing tag even across a corner.
         var tags = mesh.colors32;
         var uv = new List<Vector3>();
         mesh.GetUVs(0, uv);
         var onGpu = new HashSet<Color32>();
         var onRack = new HashSet<Color32>();
         var gpuDepth = gpu.localPosition.z;
+        var socketEdge = bezel.Select(i => vertices[i]).Where(p => p.z < gpuDepth).Min(p => p.x);
+        Assert.That(socketEdge - west, Is.GreaterThan(0.32f),
+            "The beveled corner projects another 32 cm beyond the rack rims. Keep the GPU connector clear.");
         for (var sub = 0; sub < materials.Length; sub++)
         {
             if (materials[sub].shader.name != "DesktopAI/HardwareCurrent")
@@ -465,9 +509,13 @@ public sealed class ComputerHardwareEnclosureTests
                 var p = vertices[i];
                 if (p.x < 0f && Mathf.Abs(p.z - gpuDepth) < 0.3f)
                     onGpu.Add(tags[i]);
-                foreach (var port in displayPorts)
-                    if (p.y > port.y && Vector3.Distance(port, p) < 0.75f)
-                        onRack.Add(tags[i]);
+                if (Vector3.Distance(displayPort.center, p) < 0.5f)
+                {
+                    onRack.Add(tags[i]);
+                    var radial = Vector3.ProjectOnPlane(p - displayPort.center, Vector3.right);
+                    Assert.That(radial.magnitude, Is.GreaterThan(usbA[0].bounds.size.y * 0.25f),
+                        "Display lead should be heavier than the thin rack patch cords.");
+                }
             }
         }
         onGpu.IntersectWith(onRack);

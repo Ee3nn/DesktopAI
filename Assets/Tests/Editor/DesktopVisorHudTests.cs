@@ -36,7 +36,7 @@ public sealed class DesktopVisorHudTests
     }
 
     [UnityTest]
-    public IEnumerator VisorDisplaysCurrentPathTokenBarAndNextWaypointAndUpdatesAcrossNavigation()
+    public IEnumerator VisorShowsOnlyCompactBudgetWhileGuidanceFollowsTheNextRoomInteraction()
     {
         var orders = (Behaviour)Object.FindFirstObjectByType(Type.GetType("LevelOneOrders, Assembly-CSharp", true));
         if (orders != null)
@@ -54,10 +54,15 @@ public sealed class DesktopVisorHudTests
             Assert.That(graphic.material.shader.name, Is.EqualTo("UI/NoZTest"), graphic.name);
         }
 
-        Assert.That(VisorType.GetProperty("displayedCurrentPath").GetValue(m_Visor), Is.EqualTo("DESKTOP"));
+        Assert.That(canvas.transform.childCount, Is.EqualTo(1));
+        var panel = (RectTransform)canvas.transform.Find("Tokens Panel");
+        Assert.That(panel, Is.Not.Null);
+        Assert.That(panel.rect.width * panel.lossyScale.x, Is.LessThan(0.22f));
+        Assert.That(panel.rect.height * panel.lossyScale.y, Is.LessThan(0.056f));
+        Assert.That(canvas.GetComponentsInChildren<Text>(true).Length, Is.EqualTo(3),
+            "Only the token count, unit and percentage belong on the visor.");
 
-        // Verify horizontal token percentage bar fill and color progression.
-        var fill = canvas.transform.Find("Bottom Bar/Tokens Panel/Bar Track/Bar Fill").GetComponent<Image>();
+        var fill = panel.Find("Bar Track/Bar Fill").GetComponent<Image>();
         Assert.That(fill.type, Is.EqualTo(Image.Type.Filled));
         Assert.That(fill.fillMethod, Is.EqualTo(Image.FillMethod.Horizontal));
         DesktopTestAccess.Invoke(HudType, "SetTokens", m_Hud, 10000);
@@ -70,6 +75,7 @@ public sealed class DesktopVisorHudTests
         yield return null;
         Assert.That((float)VisorType.GetProperty("tokenBarFill").GetValue(m_Visor), Is.EqualTo(0.42f).Within(0.001f));
         Assert.That(VisorType.GetProperty("displayedTokenPercent").GetValue(m_Visor), Is.EqualTo("42%"));
+        Assert.That(panel.Find("Count").GetComponent<Text>().text, Is.EqualTo($"{4200:N0}"));
 
         DesktopTestAccess.Invoke(HudType, "SetTokens", m_Hud, 1200);
         yield return null;
@@ -77,51 +83,89 @@ public sealed class DesktopVisorHudTests
         Assert.That(VisorType.GetProperty("displayedTokenPercent").GetValue(m_Visor), Is.EqualTo("12%"));
         Assert.That(fill.color.r, Is.GreaterThan(healthyColor.r));
 
-        // Verify next waypoint parses Go to / Do directions and resolves the in-room 3D target on Desktop.
+        DesktopTestAccess.Invoke(HudType, "SetTokens", m_Hud, 0);
+        yield return null;
+        Assert.That(fill.fillAmount, Is.Zero);
+        Assert.That(panel.Find("Bar Track/Bar Tip").gameObject.activeSelf, Is.False);
+        Assert.That(VisorType.GetProperty("displayedTokenPercent").GetValue(m_Visor), Is.EqualTo("0%"));
+
         SetSingleObjective("Sort English essay",
             "Go to: Desktop/Schoolwork/English\nDo: Drop ShakespeareLitEssay.docx into Desktop/Schoolwork/English.");
         yield return new WaitForSecondsRealtime(0.25f);
-        Assert.That(VisorType.GetProperty("displayedWaypointPath").GetValue(m_Visor),
-            Is.EqualTo("DESKTOP  /  SCHOOLWORK  /  ENGLISH"));
-        Assert.That((string)VisorType.GetProperty("displayedWaypointAction").GetValue(m_Visor),
-            Does.Contain("ShakespeareLitEssay.docx"));
         var targetOnDesktop = (Transform)VisorType.GetProperty("resolvedWaypointTarget").GetValue(m_Visor);
         Assert.That(targetOnDesktop, Is.Not.Null);
         Assert.That(targetOnDesktop.name, Does.Contain("Schoolwork"));
+        var waypoint = m_Hud.transform.Find("Action Waypoint");
+        Assert.That(waypoint.IsChildOf(Camera.main.transform), Is.False);
+        Assert.That(waypoint.GetComponent<Canvas>().renderMode, Is.EqualTo(RenderMode.WorldSpace));
+        Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.True);
+        foreach (var graphic in waypoint.GetComponentsInChildren<Graphic>(true))
+            Assert.That(graphic.raycastTarget, Is.False, graphic.name);
+        var callout = waypoint.Find("Callout/Action").GetComponent<Text>();
+        Assert.That(callout.gameObject.activeInHierarchy, Is.True);
+        Assert.That(callout.text, Does.Contain("ENTER"));
+        var nameplate = (RectTransform)targetOnDesktop.Find("Projected Label/Label Card");
+        Assert.That(Vector3.Distance(waypoint.position, nameplate.TransformPoint(Vector3.up * nameplate.rect.yMax)),
+            Is.LessThan(0.01f), "The leader must point to the actual folder, not a position on the visor.");
 
-        // Enter Schoolwork -> Current Path updates and waypoint resolves English inside Schoolwork.
         yield return DesktopTestAccess.EnterSchoolwork(m_Navigator);
         yield return new WaitForSecondsRealtime(0.25f);
-        Assert.That(VisorType.GetProperty("displayedCurrentPath").GetValue(m_Visor),
-            Is.EqualTo("DESKTOP  /  SCHOOLWORK"));
         var targetInSchoolwork = (Transform)VisorType.GetProperty("resolvedWaypointTarget").GetValue(m_Visor);
         Assert.That(targetInSchoolwork, Is.Not.Null);
         Assert.That(targetInSchoolwork.name, Does.Contain("English"));
 
-        // When next waypoint is outside the current room, compass locks onto the Exit Pad.
         SetSingleObjective("Recycle photo",
             "Go to: Desktop/Trash Bin\nDo: Drop photo1.png into Desktop/Trash Bin.");
         yield return new WaitForSecondsRealtime(0.25f);
         var exitTarget = (Transform)VisorType.GetProperty("resolvedWaypointTarget").GetValue(m_Visor);
         Assert.That(exitTarget, Is.Not.Null);
         Assert.That(exitTarget.GetComponentInParent(Type.GetType("FolderExitPad, Assembly-CSharp", true)), Is.Not.Null);
-        Assert.That(canvas.transform.Find("Bottom Bar/Waypoint Panel/Header").GetComponent<Text>().text,
-            Does.Contain("EXIT PAD"));
+        Assert.That(callout.text, Does.Contain("EXIT PAD"));
+        SetSingleObjective("Recycle photo", string.Empty, true);
+        yield return null;
+        Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.False);
+        Assert.That(VisorType.GetProperty("resolvedWaypointTarget").GetValue(m_Visor), Is.Null);
+    }
+
+    [UnityTest]
+    public IEnumerator RootedDriveRouteStartsAtComputerAndLeavesOnlyAPointerWhenBehind()
+    {
+        ((Behaviour)Object.FindFirstObjectByType(Type.GetType("LevelOneOrders, Assembly-CSharp", true))).enabled = false;
+        SetSingleObjective("Find launcher.exe", "Go to: This Computer/D:/Microsoft Games/Minecraft\nDo: Grab launcher.exe.");
+        yield return null;
+        var computer = (Transform)VisorType.GetProperty("resolvedWaypointTarget").GetValue(m_Visor);
+        Assert.That(computer, Is.Not.Null);
+        Assert.That(computer.name, Is.EqualTo("This Computer"));
+        var camera = Camera.main;
+        var origin = camera.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>();
+        origin.MatchOriginUpCameraForward(Vector3.up, Vector3.ProjectOnPlane(
+            camera.transform.position - computer.position, Vector3.up).normalized);
+        yield return null;
+        var waypoint = m_Hud.transform.Find("Action Waypoint");
+        Assert.That(waypoint.Find("Callout").gameObject.activeSelf, Is.False);
+        Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.True);
+        var direction = camera.WorldToViewportPoint(waypoint.Find("Pointer").position);
+        Assert.That(direction.z, Is.Positive);
+        Assert.That(direction.x, Is.InRange(0.05f, 0.95f));
+        Assert.That(direction.y, Is.InRange(0.05f, 0.95f));
+        DesktopTestAccess.Invoke(HudType, "SetDialogueSubtitle", m_Hud, "One moment.");
+        yield return null;
+        Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.False);
     }
 
     [UnityTest]
     public IEnumerator BottomVisorDucksCleanlyBelowDialogueSubtitlesWithoutOverlap()
     {
         var canvas = (Canvas)VisorType.GetProperty("canvas").GetValue(m_Visor);
-        var bottomBar = (RectTransform)canvas.transform.Find("Bottom Bar");
-        var normalY = bottomBar.anchoredPosition.y;
+        var bottomBar = (RectTransform)canvas.transform.Find("Tokens Panel");
+        var normalY = Camera.main.WorldToViewportPoint(bottomBar.position).y;
 
         DesktopTestAccess.Invoke(HudType, "SetDialogueSubtitle", m_Hud, "Hi Agent, please check your visor.");
         yield return null;
         Canvas.ForceUpdateCanvases();
 
-        Assert.That(bottomBar.anchoredPosition.y, Is.LessThan(normalY - 100f));
         var camera = Camera.main;
+        Assert.That(camera.WorldToViewportPoint(bottomBar.position).y, Is.LessThan(normalY - 0.05f));
         var dialogueCorners = new Vector3[4];
         var visorCorners = new Vector3[4];
         camera.transform.Find("Dialogue Subtitles Canvas").GetComponent<RectTransform>().GetWorldCorners(dialogueCorners);
@@ -132,16 +176,21 @@ public sealed class DesktopVisorHudTests
             dialogueBottom = Mathf.Min(dialogueBottom, camera.WorldToViewportPoint(corner).y);
         var visorTop = float.MinValue;
         foreach (var corner in visorCorners)
-            visorTop = Mathf.Max(visorTop, camera.WorldToViewportPoint(corner).y);
+        {
+            var point = camera.WorldToViewportPoint(corner);
+            Assert.That(point.x, Is.InRange(0f, 0.5f));
+            Assert.That(point.y, Is.Positive);
+            visorTop = Mathf.Max(visorTop, point.y);
+        }
 
         Assert.That(visorTop, Is.LessThan(dialogueBottom),
             "Bottom visor telemetry must sit below the dialogue subtitle box when dialogue is open.");
     }
 
-    void SetSingleObjective(string text, string directions)
+    void SetSingleObjective(string text, string directions, bool completed = false)
     {
         var array = Array.CreateInstance(ObjectiveType, 1);
-        array.SetValue(Activator.CreateInstance(ObjectiveType, text, false, directions), 0);
+        array.SetValue(Activator.CreateInstance(ObjectiveType, text, completed, directions), 0);
         DesktopTestAccess.Invoke(HudType, "SetObjectiveEntries", m_Hud, array);
     }
 }

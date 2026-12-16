@@ -13,12 +13,15 @@ public sealed class DesktopGameHud : MonoBehaviour
         public readonly string text;
         public readonly bool completed;
         public readonly string directions;
+        internal readonly Transform waypoint;
         public Objective(string text, bool completed) : this(text, completed, string.Empty) { }
-        public Objective(string text, bool completed, string directions)
+        public Objective(string text, bool completed, string directions) : this(text, completed, directions, null) { }
+        internal Objective(string text, bool completed, string directions, Transform waypoint)
         {
             this.text = text;
             this.completed = completed;
             this.directions = directions;
+            this.waypoint = waypoint;
         }
     }
 
@@ -69,6 +72,7 @@ public sealed class DesktopGameHud : MonoBehaviour
     public bool usesObjectiveEntries { get; private set; }
     public int objectiveVersion { get; private set; }
     public DesktopVisorHud visor => m_Visor;
+    internal bool hasActionMessage => m_MessageAction != null;
 
     void OnEnable()
     {
@@ -154,7 +158,8 @@ public sealed class DesktopGameHud : MonoBehaviour
         for (var i = 0; !changed && i < entries.Count; i++)
             changed = entries[i].text != m_ObjectiveEntries[i].text ||
                 entries[i].completed != m_ObjectiveEntries[i].completed ||
-                entries[i].directions != m_ObjectiveEntries[i].directions;
+                entries[i].directions != m_ObjectiveEntries[i].directions ||
+                entries[i].waypoint != m_ObjectiveEntries[i].waypoint;
         if (!changed) return;
         usesObjectiveEntries = true;
         m_ObjectiveEntries.Clear();
@@ -230,7 +235,7 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_DialogueText.text = m_DialogueSubtitle;
         m_DialogueButton.interactable = m_DismissalAllowed;
         m_DialogueHint.text = m_DismissalAllowed
-            ? "Point & press trigger to continue  >" : string.Empty;
+            ? "Point here and press the trigger to continue" : string.Empty;
         if (overlayMaterial != null)
         {
             foreach (var graphic in m_DialogueCanvas.GetComponentsInChildren<Graphic>(true))
@@ -352,7 +357,7 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_DialogueText.resizeTextForBestFit = true;
         m_DialogueText.resizeTextMinSize = 24;
         m_DialogueText.resizeTextMaxSize = 36;
-        m_DialogueText.lineSpacing = 1.08f;
+        m_DialogueText.lineSpacing = 1.04f;
         m_DialogueText.alignment = TextAnchor.MiddleCenter;
         m_DialogueText.color = DesktopUiStyle.AlyxSubtitle;
         DesktopUiStyle.ApplySubtitleShadow(m_DialogueText.rectTransform, 2.2f, 0.90f);
@@ -378,8 +383,8 @@ public sealed class DesktopGameHud : MonoBehaviour
 
         m_DialogueHint = DesktopWindow.Label(DesktopUiStyle.Rect(m_DialogueCanvas.transform, "Continue Hint",
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1020f, 38f)),
-            20, TextAnchor.MiddleCenter);
-        m_DialogueHint.font = DesktopUiStyle.BodyFont;
+            24, TextAnchor.MiddleCenter);
+        m_DialogueHint.font = DesktopUiStyle.TelemetryFont;
         m_DialogueHint.resizeTextForBestFit = false;
         m_DialogueHint.color = Color.white;
         DesktopUiStyle.ApplySubtitleShadow(m_DialogueHint.rectTransform, 1.5f, 0.82f);

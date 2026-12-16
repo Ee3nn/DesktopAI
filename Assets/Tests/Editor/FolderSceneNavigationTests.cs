@@ -11,6 +11,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.UI;
@@ -43,7 +44,7 @@ public sealed class FolderSceneNavigationTests
         Assert.That(Path, Is.EqualTo("Desktop"));
         var status = (Component)Object.FindFirstObjectByType(Type.GetType("DesktopWallStatus, Assembly-CSharp", true));
         Assert.That(status.transform.Find("Boundary West/Wall Status Canvas/Current Path").GetComponent<Text>().text,
-            Is.EqualTo("Current Path:" + Path));
+            Is.EqualTo("DESKTOP"));
     }
 
     [UnityTearDown]
@@ -616,6 +617,8 @@ public sealed class FolderSceneNavigationTests
     public IEnumerator LeftSimulatorTriggerCanPickReturnPathOrOpenWechatOutsidePicker()
     {
         yield return SceneManager.LoadSceneAsync("Assets/Scenes/level two.unity", LoadSceneMode.Single);
+        // Standalone Level Two leaves the simulator inactive for hardware play.
+        Object.FindFirstObjectByType<XRDeviceSimulator>(FindObjectsInactive.Include).gameObject.SetActive(true);
         yield return null;
         m_Controller = Find(ControllerType);
         m_Navigator = m_Controller.GetComponent(NavigatorType);
@@ -681,7 +684,7 @@ public sealed class FolderSceneNavigationTests
             var leaf = Find(FolderType, "userdata");
             Assert.That(leaf.gameObject.activeInHierarchy, Is.True);
             Assert.That(leaf.transform.parent.Find("Folder Ground/Boundary West/Wall Status Canvas/Current Path")
-                .GetComponent<Text>().text, Is.EqualTo("Current Path:" + Path));
+                .GetComponent<Text>().text, Is.EqualTo("THIS COMPUTER  /  C:  /  PROGRAM FILES  /  WECHAT"));
         }
         finally { InputSystem.RemoveDevice(mouse); }
     }
@@ -816,9 +819,15 @@ public sealed class FolderSceneNavigationTests
         Assert.That(subtitle.interactable, Is.True);
         subtitle.onClick.Invoke();
         yield return null;
+        var visor = (Component)hud.GetType().GetProperty("visor").GetValue(hud);
+        Transform Target() => (Transform)visor.GetType().GetProperty("resolvedWaypointTarget").GetValue(visor);
+        Assert.That(Target(), Is.SameAs(bin.transform));
 
         // Decoy: restoring the other screenshot must NOT satisfy Order 0.
         DesktopTestAccess.Invoke(ControllerType, "OpenBin", m_Controller, bin, true);
+        yield return null;
+        var targetShot = Find(FileType, "Screenshot 2026-12-1 221603.png");
+        Assert.That(Target().name, Is.EqualTo("File Icon " + targetShot.GetInstanceID()));
         var decoyShot = Find(FileType, "Screenshot 2026-12-4 083435.png");
         Assert.That((bool)DesktopTestAccess.Invoke(ControllerType, "TryExtractFile", m_Controller,
             decoyShot, ray, bin.transform.position + Vector3.left * 1.4f + Vector3.up * 0.8f), Is.True);
@@ -829,7 +838,6 @@ public sealed class FolderSceneNavigationTests
 
         // Correct target: restore Screenshot 2026-12-1 221603.png onto Desktop.
         DesktopTestAccess.Invoke(ControllerType, "OpenBin", m_Controller, bin, true);
-        var targetShot = Find(FileType, "Screenshot 2026-12-1 221603.png");
         Assert.That((bool)DesktopTestAccess.Invoke(ControllerType, "TryExtractFile", m_Controller,
             targetShot, ray, bin.transform.position + Vector3.left * 1.5f + Vector3.up * 0.8f), Is.True);
         ray.EndManualInteraction();
@@ -850,9 +858,14 @@ public sealed class FolderSceneNavigationTests
         }
         Assert.That(Path, Is.EqualTo("This Computer/D:/Microsoft Games/Minecraft"));
         var launcher = Find(FileType, "launcher.exe");
+        yield return null;
+        Assert.That(Target(), Is.SameAs(launcher.transform));
         ray.StartManualInteraction((UnityEngine.XR.Interaction.Toolkit.Interactables.IXRSelectInteractable)
             launcher.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>());
+        yield return null;
+        Assert.That(Target(), Is.SameAs(Find(PadType).transform));
         yield return StepOnPad();
+        Assert.That(hud.transform.Find("Action Waypoint").GetComponent<Canvas>().enabled, Is.False);
         Pick(0, "Desktop");
         yield return WaitForNavigation();
         ray.EndManualInteraction();

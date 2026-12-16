@@ -14,6 +14,8 @@ public sealed class DesktopWallStatus : MonoBehaviour
     Text m_Path;
     Text m_NavigationStatus;
     Image m_Fill;
+    Image m_BudgetBar;
+    RectTransform m_PathDivider;
     DesktopGameHud m_Hud;
     FolderSceneNavigator m_Navigator;
     MeshFilter m_Floor;
@@ -22,7 +24,7 @@ public sealed class DesktopWallStatus : MonoBehaviour
     string m_DisplayedPath;
     bool m_ReportedMissingHud;
     RectTransform m_Objectives;
-    readonly List<Text> m_ObjectiveLabels = new();
+    readonly List<(Text label, Image index)> m_ObjectiveLabels = new();
     int m_DisplayedObjectiveVersion = -1;
     string m_DisplayedObjectives;
 
@@ -56,7 +58,7 @@ public sealed class DesktopWallStatus : MonoBehaviour
         if (m_DisplayedPath != path)
         {
             m_DisplayedPath = path;
-            m_Path.text = "Current Path:" + path;
+            m_Path.text = DesktopUiStyle.FormatPath(path);
             RefreshObjectives();
         }
         if (m_DisplayedObjectiveVersion != m_Hud.objectiveVersion || m_DisplayedObjectives != m_Hud.objectives)
@@ -65,9 +67,11 @@ public sealed class DesktopWallStatus : MonoBehaviour
         {
             m_DisplayedTokens = m_Hud.tokens;
             m_Fill.fillAmount = Mathf.Clamp01(m_Hud.tokens / (float)DesktopGameHud.TokenCapacity);
+            m_BudgetBar.fillAmount = m_Fill.fillAmount;
             m_Percentage.text = Mathf.RoundToInt(m_Fill.fillAmount * 100f) + "%";
             m_TokenCount.text = $"{m_Hud.tokens:N0}  /  {DesktopGameHud.TokenCapacity:N0}";
             m_TokenCount.color = DesktopUiStyle.TokenBarColor(m_Fill.fillAmount);
+            m_BudgetBar.color = m_TokenCount.color;
         }
         m_NavigationStatus.text = m_Navigator != null ? m_Navigator.navigationMessage : string.Empty;
         var camera = Camera.main;
@@ -85,9 +89,9 @@ public sealed class DesktopWallStatus : MonoBehaviour
         var count = m_Hud.usesObjectiveEntries ? entries.Count :
             (string.IsNullOrWhiteSpace(m_Hud.objectives) ? 0 : 1);
         m_Panel.Find("Objectives Title").gameObject.SetActive(count > 0);
-        // Until an order is issued the budget can use the full screen instead of just the header.
-        m_TokenCount.rectTransform.sizeDelta = count > 0 ? new Vector2(590f, 60f) : new Vector2(Width - 388f, 290f);
-        m_TokenCount.fontSize = count > 0 ? 36 : 92;
+        m_BudgetBar.transform.parent.gameObject.SetActive(count == 0);
+        m_TokenCount.rectTransform.sizeDelta = count > 0 ? new Vector2(590f, 68f) : new Vector2(Width - 388f, 300f);
+        m_TokenCount.fontSize = count > 0 ? 40 : 112;
         m_TokenCount.alignment = count > 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter;
         var height = 0f;
         for (var i = 0; i < count; i++)
@@ -97,29 +101,41 @@ public sealed class DesktopWallStatus : MonoBehaviour
                 var rect = DesktopUiStyle.Rect(m_Objectives, "Objective " + i, new Vector2(0f, 1f),
                     new Vector2(0f, 1f), Vector2.zero, new Vector2(Width - 388f, 80f));
                 var label = DesktopWindow.Label(rect, 32);
+                var index = DesktopUiStyle.Hairline(m_Objectives, "Index " + i, new Vector2(0f, 1f),
+                    new Vector2(0f, 1f), Vector2.zero, new Vector2(5f, 30f), DesktopUiStyle.GuideAmber);
                 var strike = DesktopUiStyle.Rect(rect, "Strike", new Vector2(0f, 0.5f),
                     new Vector2(0f, 0.5f), Vector2.zero, new Vector2(rect.sizeDelta.x, 3f));
-                DesktopUiStyle.Card(strike, new Color(1f, 1f, 1f, 0.6f));
-                m_ObjectiveLabels.Add(label);
+                DesktopUiStyle.Card(strike, new Color(0.78f, 0.91f, 1f, 0.65f));
+                m_ObjectiveLabels.Add((label, index));
             }
-            var text = m_ObjectiveLabels[i];
+            var (text, marker) = m_ObjectiveLabels[i];
             var completed = entries.Count > 0 && entries[i].completed;
             text.gameObject.SetActive(true);
+            text.fontSize = completed ? 26 : 32;
             text.text = entries.Count > 0 ? entries[i].text : m_Hud.objectives;
             if (entries.Count > 0 && !completed && !string.IsNullOrWhiteSpace(entries[i].directions))
                 text.text += "\n" + entries[i].directions;
-            text.color = new Color(1f, 1f, 1f, completed ? 0.38f : 0.95f);
-            var rowHeight = Mathf.Max(44f, text.preferredHeight + 8f);
+            text.color = completed ? new Color(0.77f, 0.90f, 1f, 0.44f) : Color.white;
+            var rowHeight = Mathf.Max(40f, text.preferredHeight + 6f);
             text.rectTransform.sizeDelta = new Vector2(Width - 388f, rowHeight);
             text.rectTransform.anchoredPosition = new Vector2(0f, -height);
-            text.transform.Find("Strike").gameObject.SetActive(completed);
-            height += rowHeight + 16f;
+            marker.rectTransform.anchoredPosition = new Vector2(-17f, -height - 7f);
+            marker.gameObject.SetActive(!completed);
+            var line = (RectTransform)text.transform.Find("Strike");
+            line.gameObject.SetActive(completed);
+            if (completed)
+                line.sizeDelta = new Vector2(Mathf.Min(text.preferredWidth, text.rectTransform.rect.width), 3f);
+            height += rowHeight + 12f;
         }
         for (var i = count; i < m_ObjectiveLabels.Count; i++)
-            m_ObjectiveLabels[i].gameObject.SetActive(false);
+        {
+            m_ObjectiveLabels[i].label.gameObject.SetActive(false);
+            m_ObjectiveLabels[i].index.gameObject.SetActive(false);
+        }
         var pathHeight = Mathf.Max(44f, m_Path.preferredHeight + 8f);
-        m_Path.rectTransform.sizeDelta = new Vector2(Width - 388f, pathHeight);
-        m_Panel.sizeDelta = new Vector2(Width, Mathf.Max(380f, height + pathHeight + 108f));
+        m_Path.rectTransform.sizeDelta = new Vector2(Width - 520f, pathHeight);
+        m_PathDivider.anchoredPosition = new Vector2(360f, pathHeight + 28f);
+        m_Panel.sizeDelta = new Vector2(Width, Mathf.Max(464f, height + pathHeight + 136f));
         DesktopUiStyle.ApplyHudOverlay(m_Canvas);
     }
 
@@ -133,7 +149,9 @@ public sealed class DesktopWallStatus : MonoBehaviour
         var position = transform.TransformPoint(new Vector3(bounds.min.x, bounds.max.y, bounds.center.z)) +
             transform.right * 0.05f + transform.up * (Mathf.Max(1.7f, m_EyeHeight) + 0.35f);
         m_Panel.SetPositionAndRotation(position, Quaternion.LookRotation(-transform.right, transform.up));
-        var displayScale = Mathf.Min(0.003f, Mathf.Max(0.1f, bounds.size.z * Mathf.Abs(scale.z) - 0.6f) / Width);
+        // Long order lists must stay below the USB bank, even in a small folder room.
+        var displayScale = Mathf.Min(0.0032f, 1.92f / m_Panel.rect.height);
+        displayScale = Mathf.Min(displayScale, Mathf.Max(0.1f, bounds.size.z * Mathf.Abs(scale.z) - 0.6f) / Width);
         m_Panel.localScale = Vector3.one;
         var inherited = m_Panel.lossyScale;
         m_Panel.localScale = new Vector3(
@@ -162,25 +180,25 @@ public sealed class DesktopWallStatus : MonoBehaviour
         DesktopWindow.Stretch(background, Vector2.zero, Vector2.zero);
         DesktopUiStyle.Card(background, DesktopUiStyle.StatusPanel);
         DesktopUiStyle.RoundedBorder(background, DesktopUiStyle.StatusBorder);
-        var bezel = DesktopUiStyle.Rect(background, "Display Bezel", Vector2.one * 0.5f,
-            Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
-        DesktopWindow.Stretch(bezel, Vector2.one * -18f, Vector2.one * -18f);
-        DesktopUiStyle.Frame(bezel, DesktopUiStyle.HoloHairline, 4f);
-        DesktopUiStyle.CornerBrackets(bezel, DesktopUiStyle.HoloCyan, 52f, 7f);
+        DesktopUiStyle.CornerBrackets(background, DesktopUiStyle.Accent, 48f, 4f);
+        var budget = DesktopUiStyle.Rect(background, "Budget Backing", Vector2.zero, Vector2.zero,
+            Vector2.zero, Vector2.zero);
+        budget.anchorMax = Vector2.up;
+        budget.offsetMin = new Vector2(14f, 14f);
+        budget.offsetMax = new Vector2(320f, -14f);
+        DesktopUiStyle.Card(budget, DesktopUiStyle.StatusTile);
         var columnDivider = DesktopUiStyle.Hairline(background, "Column Divider", new Vector2(0f, 0.5f),
             new Vector2(0.5f, 0.5f), new Vector2(336f, 0f), new Vector2(1.8f, 0f), DesktopUiStyle.HoloHairline).rectTransform;
         columnDivider.anchorMin = new Vector2(0f, 0f);
         columnDivider.anchorMax = new Vector2(0f, 1f);
         columnDivider.offsetMin = new Vector2(335f, 22f);
         columnDivider.offsetMax = new Vector2(337f, -22f);
-        var title = DesktopWindow.Label(DesktopUiStyle.Rect(m_Panel, "Tokens Left",
-            new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(170f, -16f), new Vector2(290f, 44f)),
-            28, TextAnchor.MiddleCenter);
-        title.font = DesktopUiStyle.DisplayFont;
+        var title = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(m_Panel, "Tokens Left",
+            new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(168f, -26f), new Vector2(290f, 56f)),
+            32, DesktopUiStyle.HoloCyan, TextAnchor.MiddleCenter);
         title.text = "TOKENS LEFT";
-        title.color = DesktopUiStyle.HoloCyan;
         var ring = DesktopUiStyle.Rect(m_Panel, "Token Ring", new Vector2(0f, 0.5f),
-            Vector2.one * 0.5f, new Vector2(170f, -14f), new Vector2(220f, 220f));
+            Vector2.one * 0.5f, new Vector2(168f, 0f), new Vector2(244f, 244f));
         DesktopUiStyle.Ring(ring, new Color(0.52f, 0.90f, 1f, 0.16f));
         m_Fill = DesktopUiStyle.Ring(DesktopUiStyle.Rect(ring, "Fill", Vector2.one * 0.5f,
             Vector2.one * 0.5f, Vector2.zero, ring.sizeDelta), new Color(0.32f, 0.90f, 0.96f, 0.85f));
@@ -192,25 +210,26 @@ public sealed class DesktopWallStatus : MonoBehaviour
             Vector2.one * 0.5f, Vector2.zero, new Vector2(180f, 82f)), 58, TextAnchor.MiddleCenter);
         m_Percentage.font = DesktopUiStyle.DisplayFont;
         m_Percentage.color = new Color(1f, 1f, 1f, 0.96f);
-        DesktopUiStyle.TextGlow(m_Percentage.rectTransform, 0.56f, 1f, Color.white);
         m_TokenCount = DesktopUiStyle.TelemetryLabel(DesktopUiStyle.Rect(m_Panel, "Token Count",
             Vector2.one, Vector2.one, new Vector2(-28f, -8f), Vector2.zero), 36,
             DesktopUiStyle.HoloCyan, TextAnchor.MiddleRight);
-        DesktopUiStyle.TextGlow(m_TokenCount.rectTransform, 0.56f);
-        m_Path = DesktopWindow.Label(DesktopUiStyle.Rect(m_Panel, "Current Path",
+        var track = DesktopUiStyle.Rect(m_Panel, "Budget Track", Vector2.up, Vector2.up,
+            new Vector2(452f, -260f), new Vector2(1028f, 18f));
+        m_BudgetBar = DesktopUiStyle.TokenBar(track, 20);
+        m_PathDivider = DesktopUiStyle.Hairline(m_Panel, "Path Divider", Vector2.zero, Vector2.zero,
+            Vector2.zero, new Vector2(Width - 388f, 2f), DesktopUiStyle.HoloHairline).rectTransform;
+        var location = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(m_Panel, "Path Label",
+            Vector2.zero, Vector2.zero, new Vector2(360f, 16f), new Vector2(110f, 44f)),
+            28, DesktopUiStyle.HoloCyan, TextAnchor.LowerLeft, false);
+        location.text = "PATH";
+        m_Path = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(m_Panel, "Current Path",
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 16f),
-            new Vector2(Width - 388f, 44f)), 32, TextAnchor.LowerRight);
-        m_Path.font = DesktopUiStyle.HeadingFont;
-        m_Path.color = new Color(1f, 1f, 1f, 0.96f);
-        DesktopUiStyle.TextShadow(m_Path.rectTransform);
-        var objectivesTitle = DesktopWindow.Label(DesktopUiStyle.Rect(m_Panel, "Objectives Title",
-            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(360f, -16f), new Vector2(1212f, 44f)), 32);
-        objectivesTitle.font = DesktopUiStyle.DisplayFont;
+            new Vector2(Width - 520f, 44f)), 36, Color.white, TextAnchor.LowerRight, false);
+        var objectivesTitle = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(m_Panel, "Objectives Title",
+            Vector2.up, Vector2.up, new Vector2(360f, -14f), new Vector2(560f, 56f)), 36, DesktopUiStyle.HoloCyan);
         objectivesTitle.text = "OBJECTIVES";
-        objectivesTitle.color = DesktopUiStyle.HoloCyan;
-        objectivesTitle.fontStyle = FontStyle.Normal;
         m_Objectives = DesktopUiStyle.Rect(m_Panel, "Objectives", new Vector2(0f, 1f),
-            new Vector2(0f, 1f), new Vector2(360f, -72f), new Vector2(1212f, 0f));
+            new Vector2(0f, 1f), new Vector2(360f, -88f), new Vector2(1212f, 0f));
         m_NavigationStatus = DesktopWindow.Label(DesktopUiStyle.Rect(m_Panel, "Navigation Status",
             Vector2.zero, Vector2.zero, new Vector2(24f, 12f), new Vector2(300f, 60f)), 24);
         m_NavigationStatus.font = DesktopUiStyle.TelemetryFont;

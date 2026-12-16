@@ -16,8 +16,8 @@ public sealed class FolderDesktopController : MonoBehaviour
     public const string RightOpenBinding = "<XRController>{RightHand}/triggerPressed";
 
     static readonly Vector2 DesktopSize = new(900f, 600f);
-    const string DragTutorial = "Hold trigger on a file. Drag outside the window to take it out.\nDrag empty space to scroll through more files.";
-    const string RestoreTutorial = "Hold trigger on a file. Drag outside the window to restore it.\nDrag empty space to scroll through more files.";
+    const string DragTutorial = "Hold trigger on a file. Drag outside to grab it.\nDrag empty space to scroll.";
+    const string RestoreTutorial = "Hold trigger on a file. Drag outside to restore it.\nDrag empty space to scroll.";
     static bool s_HasShownTutorial;
 
     readonly Dictionary<DesktopFileItem, Vector2> m_IconPositions = new();
@@ -578,6 +578,8 @@ public sealed class FolderDesktopController : MonoBehaviour
         m_DragHint = DesktopWindow.Label(DesktopUiStyle.Rect(rootRect, "Drag Hint",
             Vector2.zero, Vector2.zero, new Vector2(24f, 16f), new Vector2(852f, 80f)),
             24, TextAnchor.MiddleCenter);
+        m_DragHint.font = DesktopUiStyle.TelemetryFont;
+        DesktopUiStyle.TextShadow(m_DragHint.rectTransform);
         m_DragHint.text = DragTutorial;
         m_DragHint.color = Color.white;
         m_Canvas.enabled = false;
@@ -649,15 +651,18 @@ public sealed class FolderDesktopController : MonoBehaviour
         var icon = DesktopUiStyle.Rect(m_Workspace, $"File Icon {file.GetInstanceID()}",
             new Vector2(0f, 1f), new Vector2(0f, 1f), GridPosition(index), new Vector2(250f, 180f));
         var iconImage = DesktopUiStyle.Card(icon, DesktopUiStyle.StatusTile);
+        DesktopUiStyle.RoundedBorder(icon, DesktopUiStyle.HoloHairline);
         DesktopUiStyle.Frame(icon, Color.clear, 2f);
         iconImage.raycastTarget = true;
         var fileShape = DesktopUiStyle.Rect(icon, "File", new Vector2(0.5f, 1f),
             new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(88f, 84f));
         DesktopUiStyle.FileGlyphForFile(fileShape, file.fileType, file.fileName);
         var label = DesktopWindow.Label(DesktopUiStyle.Rect(icon, "Name", new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(222f, 76f)),
+            new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(240f, 76f)),
             22, TextAnchor.MiddleCenter);
         label.color = Color.white;
+        label.font = DesktopUiStyle.DisplayFont;
+        DesktopUiStyle.TextShadow(label.rectTransform);
         var extension = string.IsNullOrWhiteSpace(file.fileType) ? string.Empty : $".{file.fileType.Trim().TrimStart('.')}";
         label.text = $"{file.fileName}{extension}";
         var drag = icon.gameObject.AddComponent<FolderDesktopIcon>();

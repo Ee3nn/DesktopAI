@@ -62,7 +62,7 @@ public sealed class DesktopWallStatusTests
             Assert.That(graphic.raycastTarget, Is.False);
             Assert.That(graphic.material.shader.name, Is.EqualTo("UI/NoZTest"));
         }
-        Assert.That(panel.Find("Current Path").GetComponent<Text>().text, Is.EqualTo("Current Path:Desktop"));
+        Assert.That(panel.Find("Current Path").GetComponent<Text>().text, Is.EqualTo("DESKTOP"));
         Assert.That(panel.Find("Token Ring/Percentage").GetComponent<Text>().text, Is.EqualTo("100%"));
         var position = panel.position;
         var rotation = panel.rotation;
@@ -87,6 +87,7 @@ public sealed class DesktopWallStatusTests
             yield return null;
             var fraction = Mathf.Clamp01(remaining / 10000f);
             Assert.That(ring.fillAmount, Is.EqualTo(fraction).Within(0.0001f));
+            Assert.That(panel.Find("Budget Track/Bar Fill").GetComponent<Image>().fillAmount, Is.EqualTo(fraction).Within(0.0001f));
             Assert.That(percentage.text, Is.EqualTo(Mathf.RoundToInt(fraction * 100f) + "%"));
             Assert.That(count.text, Is.EqualTo($"{Mathf.Clamp(remaining, 0, 10000):N0}  /  {10000:N0}"));
             Assert.That(ring.type, Is.EqualTo(Image.Type.Filled));
@@ -225,7 +226,7 @@ public sealed class DesktopWallStatusTests
         Assert.That(computer.Find("Projected Label/Label Card/Name").GetComponent<Text>().text, Is.EqualTo("This Computer"));
         Assert.That(panel.GetComponent<Canvas>().enabled, Is.True);
         Assert.That(panel.Find("Objectives Title").gameObject.activeInHierarchy, Is.False);
-        Assert.That(panel.Find("Current Path").GetComponent<Text>().text, Is.EqualTo("Current Path:Desktop"));
+        Assert.That(panel.Find("Current Path").GetComponent<Text>().text, Is.EqualTo("DESKTOP"));
         Assert.That(panel.Find("Token Ring/Percentage").GetComponent<Text>().text, Is.EqualTo("100%"));
     }
 
@@ -281,7 +282,7 @@ public sealed class DesktopWallStatusTests
         yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/MainFunctions.unity",
             new LoadSceneParameters(LoadSceneMode.Single));
         yield return null;
-        Assert.That(Panel().Find("Current Path").GetComponent<Text>().text, Is.EqualTo("Current Path:Desktop"));
+        Assert.That(Panel().Find("Current Path").GetComponent<Text>().text, Is.EqualTo("DESKTOP"));
         yield return SceneManager.LoadSceneAsync("Assets/Scenes/level one.unity", LoadSceneMode.Single);
         yield return null;
         m_Hud = (Component)Object.FindFirstObjectByType(HudType);
@@ -318,8 +319,9 @@ public sealed class DesktopWallStatusTests
         var panel = Panel();
         Assert.That(Object.FindObjectsByType(StatusType, FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length,
             Is.EqualTo(1), "Only the current room's wall display should be active.");
+        var path = (string)NavigatorType.GetProperty("currentPath").GetValue(m_Navigator);
         Assert.That(panel.Find("Current Path").GetComponent<Text>().text,
-            Is.EqualTo("Current Path:" + NavigatorType.GetProperty("currentPath").GetValue(m_Navigator)));
+            Is.EqualTo(path.ToUpperInvariant().Replace("/", "  /  ")));
         Assert.That(panel.Find("Token Ring/Fill").GetComponent<Image>().fillAmount, Is.EqualTo(0.375f).Within(0.0001f));
         Assert.That(panel.gameObject.activeInHierarchy, Is.True);
     }

@@ -45,13 +45,14 @@ public sealed class FolderSceneNavigator : MonoBehaviour
     public bool isTransitioning => m_Transitioning;
     internal event System.Action<int, bool> returnRequested;
     internal FolderDropTarget currentRoomFolder => m_Path.Count == 0 ? null : CurrentRoom.folder;
+    internal string currentRoomPath => PathAtDepth(m_Path.Count);
     public bool isChoosingReturn => m_ReturnPicker != null && m_ReturnPicker.gameObject.activeSelf;
     public string navigationMessage { get; private set; }
     public string currentPath
     {
         get
         {
-            var path = PathAtDepth(m_Path.Count);
+            var path = currentRoomPath;
             if (m_Desktop != null && m_Desktop.openFolder != null)
                 path += "/" + m_Desktop.openFolder.folderName;
             return path;
@@ -181,14 +182,12 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         var canvas = obj.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.sortingOrder = 140;
-        m_ReturnPicker = DesktopWindow.ConfigureStatus(canvas, "Return to...", CloseReturnPicker);
+        m_ReturnPicker = DesktopWindow.ConfigureStatus(canvas, "Return to", CloseReturnPicker);
         var picker = m_ReturnPicker;
-        var hint = DesktopUiStyle.Label(DesktopUiStyle.Rect(rect, "Hint", new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(windowWidth - 60f, 30f)),
-            20, new Color(0.92f, 0.97f, 1f, 0.92f), TextAnchor.MiddleCenter);
-        hint.font = DesktopUiStyle.TelemetryFont;
-        hint.resizeTextForBestFit = false;
-        hint.text = "POINT WITH EITHER CONTROLLER & PRESS TRIGGER TO TRAVEL BACK";
+        var hint = DesktopUiStyle.TelemetryLabel(DesktopUiStyle.Rect(rect, "Hint", new Vector2(0.5f, 1f),
+            new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(windowWidth - 60f, 36f)),
+            22, DesktopUiStyle.HoloDim, TextAnchor.MiddleLeft, false);
+        hint.text = "POINT AT A LOCATION AND PRESS THE TRIGGER";
         for (int i = nearest; i >= 0; i--)
         {
             int depth = i;
@@ -198,7 +197,7 @@ public sealed class FolderSceneNavigator : MonoBehaviour
             var row = DesktopUiStyle.Rect(rect, "Return " + depth, new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f), new Vector2(0f, -124f - (nearest - i) * rowStep),
                 new Vector2(windowWidth - 52f, rowHeight));
-            var baseColor = isDesktop ? new Color(0.11f, 0.30f, 0.44f, 0.78f) : DesktopUiStyle.StatusTileActive;
+            var baseColor = isDesktop ? DesktopUiStyle.StatusTileActive : DesktopUiStyle.StatusTile;
             var image = DesktopUiStyle.Card(row, baseColor);
             DesktopUiStyle.RoundedBorder(row, isDesktop ? DesktopUiStyle.Accent : DesktopUiStyle.StatusBorder);
             image.raycastTarget = true;
@@ -223,7 +222,7 @@ public sealed class FolderSceneNavigator : MonoBehaviour
             var label = DesktopUiStyle.Label(DesktopUiStyle.Rect(row, "Path", new Vector2(0f, 0.5f),
                 new Vector2(0f, 0.5f), new Vector2(138f, 0f), new Vector2(row.sizeDelta.x - 156f, rowHeight - 10f)),
                 28, Color.white, TextAnchor.MiddleLeft);
-            label.font = DesktopUiStyle.HeadingFont;
+            label.font = DesktopUiStyle.DisplayFont;
             label.resizeTextForBestFit = false;
             label.text = PathAtDepth(i);
 

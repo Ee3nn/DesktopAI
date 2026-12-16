@@ -26,6 +26,7 @@ public sealed class FolderDesktopIcon : MonoBehaviour, IInitializePotentialDragH
     bool m_MovedSincePress;
 
     public bool isDragging => m_Dragging;
+    internal DesktopFileItem file => m_File;
 
     public void Initialize(RectTransform workspace, DesktopFileItem file,
         Action<DesktopFileItem, Vector2> positionChanged)

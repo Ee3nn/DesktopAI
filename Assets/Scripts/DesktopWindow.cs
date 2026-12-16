@@ -58,6 +58,9 @@ public sealed class DesktopWindow : MonoBehaviour
         DesktopUiStyle.CornerBrackets(background, DesktopUiStyle.HoloCyan, 16f, 2f);
         var header = canvas.transform.Find("Header");
         header.GetComponent<Image>().color = Color.clear;
+        var left = new Vector2(0f, 0.5f);
+        DesktopUiStyle.Hairline(header, "Title Index", left, left, new Vector2(22f, 0f),
+            new Vector2(5f, 32f), DesktopUiStyle.Accent);
         var divider = DesktopUiStyle.Hairline(header, "Header Divider", new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 1.5f), DesktopUiStyle.HoloHairline).rectTransform;
         divider.anchorMin = new Vector2(0f, 0f);
@@ -65,12 +68,15 @@ public sealed class DesktopWindow : MonoBehaviour
         divider.offsetMin = new Vector2(20f, 0f);
         divider.offsetMax = new Vector2(-20f, 1.5f);
         window.title.gameObject.SetActive(true);
-        window.title.font = DesktopUiStyle.HeadingFont;
+        Stretch(window.title.rectTransform, new Vector2(44f, 0f), new Vector2(236f, 0f));
+        window.title.font = DesktopUiStyle.DisplayFont;
+        window.title.fontSize = 34;
         window.title.fontStyle = FontStyle.Normal;
         DesktopUiStyle.TextShadow(window.title.rectTransform);
         var controls = DesktopUiStyle.Rect(header, "Controls", Vector2.one, Vector2.one,
             new Vector2(-12f, -8f), new Vector2(204f, 64f));
         DesktopUiStyle.Card(controls, DesktopUiStyle.StatusTile);
+        DesktopUiStyle.RoundedBorder(controls, DesktopUiStyle.HoloHairline);
         controls.SetAsFirstSibling();
         foreach (var button in header.GetComponentsInChildren<Button>())
         {

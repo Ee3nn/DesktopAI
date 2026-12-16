@@ -207,6 +207,7 @@ public sealed class DesktopHudTests
     [Test]
     public void HolographicTextGlowEmitsHaloForBrightTextAndSkipsDarkInk()
     {
+        m_Root.SetActive(true);
         var glowType = Type.GetType("DesktopTextGlow, Assembly-CSharp", true);
         var rect = (RectTransform)m_Root.transform;
         var label = (Text)DesktopTestAccess.Invoke(StyleType, "DisplayLabel", null,

@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
@@ -17,8 +16,6 @@ public sealed class LevelOneTutorial : MonoBehaviour
         UseExitPad,
         Completed
     }
-
-    const string BannerCanvasName = "Tutorial Guide Canvas";
 
     [SerializeField] DesktopGameHud m_Hud;
     [SerializeField] FolderDropTarget m_PracticeRoom;
@@ -37,18 +34,14 @@ public sealed class LevelOneTutorial : MonoBehaviour
     Step m_Step = Step.Inactive;
     FolderDesktopController m_Desktop;
     FolderSceneNavigator m_Navigator;
-    TutorialWaypointArrow m_Waypoint;
     DesktopInteractionOutline m_HighlightedOutline;
     Component m_HighlightedTarget;
-    Canvas m_BannerCanvas;
-    Text m_BannerTitle;
-    Text m_BannerBody;
     string m_CurrentPrompt = string.Empty;
 
     public Step currentStep => m_Step;
     public bool isActive => m_Step != Step.Inactive && m_Step != Step.Completed;
     public bool isComplete => m_Step == Step.Completed;
-    public Transform currentGuidedTarget => m_Waypoint != null ? m_Waypoint.currentTarget : null;
+    public Transform currentGuidedTarget { get; private set; }
     public Component currentHighlightedTarget => m_HighlightedTarget;
     public string currentPrompt => m_CurrentPrompt;
 
@@ -80,7 +73,7 @@ public sealed class LevelOneTutorial : MonoBehaviour
         grab.selectExited.AddListener(OnFileDropped);
         m_Note.storageStarted += OnFileFiled;
         m_Hud.SetTokens(DesktopGameHud.TokenCapacity);
-        m_Hud.SetDialogueSubtitle(string.Empty);
+        m_Hud.SetDialogueSubtitle("Move with the left stick. Turn with the right stick.");
         m_Hud.SetObjectives(string.Empty);
         SetStep(Step.MoveAndTurn);
     }
@@ -90,15 +83,6 @@ public sealed class LevelOneTutorial : MonoBehaviour
         if (!isActive)
             return;
         UpdateGuidance();
-    }
-
-    void LateUpdate()
-    {
-        if (!isActive || m_BannerCanvas == null || !m_BannerCanvas.gameObject.activeSelf)
-            return;
-        var camera = Camera.main;
-        if (camera != null)
-            PositionBanner(camera);
     }
 
     void UpdateGuidance()
@@ -113,11 +97,18 @@ public sealed class LevelOneTutorial : MonoBehaviour
         if (m_Navigator.isTransitioning) return;
         if (m_Step == Step.MoveAndTurn)
         {
+            var moved = m_HasMoved;
+            var turned = m_HasTurned;
             m_HasMoved |= Vector3.ProjectOnPlane(m_PlayerCamera.transform.position - m_InitialPosition, Vector3.up).magnitude >= 0.35f;
             var forward = Vector3.ProjectOnPlane(m_PlayerCamera.transform.forward, Vector3.up);
             m_HasTurned |= forward.sqrMagnitude > 0.01f && Vector3.Angle(m_InitialForward, forward) >= 25f;
             if (m_HasMoved && m_HasTurned)
+            {
+                m_Hud.SetDialogueSubtitle(string.Empty);
                 SetStep(Step.GrabAndDrop);
+            }
+            else if (moved != m_HasMoved || turned != m_HasTurned)
+                m_Hud.SetDialogueSubtitle(m_HasMoved ? "Turn with the right stick." : "Move with the left stick.");
         }
         if (m_Step == Step.EnterFolder && m_Navigator.currentRoomFolder == m_PracticeRoom)
         {
@@ -237,7 +228,7 @@ public sealed class LevelOneTutorial : MonoBehaviour
              folder = m_Navigator.ContainingRoom(folder.transform))
         {
             if (!folder.gameObject.activeInHierarchy || folder.gameObject.scene != activeScene) continue;
-            GuideTo(folder, true, title, $"Use Left Thumbstick to move and Right Thumbstick to turn.\nFollow the arrow to {folder.folderName} and press Trigger to enter.");
+            GuideTo(folder, true, title, $"Move to {folder.folderName} and press Trigger to enter.");
             return;
         }
         GuideBackToDesktop(title);
@@ -247,34 +238,28 @@ public sealed class LevelOneTutorial : MonoBehaviour
     {
         if (m_Navigator != null && m_Navigator.isChoosingReturn)
         {
-            ClearHighlight();
-            if (m_Waypoint != null)
-                m_Waypoint.Hide();
-            ShowBanner(title, "Point at Desktop in the Return menu and press Trigger to go back.");
+            GuideTo(null, false, title, "Point at Desktop in the Return menu and press Trigger to go back.");
             return;
         }
         var pad = FindFirstObjectByType<FolderExitPad>(FindObjectsInactive.Exclude);
         GuideTo(pad, true, title,
-            "Follow the floor arrow to the X Exit Pad, step onto it (or point and press Trigger), and choose Desktop.");
+            "Step onto the Exit Pad (or point and press Trigger), then choose Desktop.");
     }
 
     void GuideTo(Component target, bool highlight, string title, string body)
     {
-        ShowBanner(title, body);
-        EnsureWaypoint();
-        if (target != null && target.gameObject.activeInHierarchy)
+        var focus = target != null && target.gameObject.activeInHierarchy ? target.transform : null;
+        var prompt = title + "\n" + body;
+        if (m_CurrentPrompt != prompt || currentGuidedTarget != focus)
         {
-            m_Waypoint.SetTarget(target.transform);
-            if (highlight)
-                SetHighlight(target);
-            else
-                ClearHighlight();
+            currentGuidedTarget = focus;
+            m_CurrentPrompt = prompt;
+            m_Hud.SetObjectiveEntries(new[] { new DesktopGameHud.Objective(title, false, body, focus) });
         }
+        if (focus != null && highlight)
+            SetHighlight(target);
         else
-        {
-            m_Waypoint.Hide();
             ClearHighlight();
-        }
     }
 
     void SetHighlight(Component target)
@@ -299,97 +284,15 @@ public sealed class LevelOneTutorial : MonoBehaviour
         m_HighlightedTarget = null;
     }
 
-    void ShowBanner(string title, string body)
-    {
-        m_CurrentPrompt = title + "\n" + body;
-        m_Hud.SetObjectiveEntries(new[] { new DesktopGameHud.Objective(title, false, body) });
-        var camera = Camera.main;
-        if (camera == null)
-            return;
-        EnsureBanner(camera);
-        m_BannerTitle.text = title;
-        m_BannerBody.text = body;
-        PositionBanner(camera);
-        m_BannerCanvas.enabled = true;
-        m_BannerCanvas.gameObject.SetActive(true);
-    }
-
-    void EnsureBanner(Camera camera)
-    {
-        if (m_BannerCanvas != null)
-            return;
-        var existing = camera.transform.Find(BannerCanvasName);
-        var obj = existing != null
-            ? existing.gameObject
-            : new GameObject(BannerCanvasName, typeof(RectTransform), typeof(Canvas));
-        obj.transform.SetParent(camera.transform, false);
-        var rect = (RectTransform)obj.transform;
-        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * 0.5f;
-        rect.sizeDelta = new Vector2(1020f, 168f);
-        m_BannerCanvas = obj.GetComponent<Canvas>();
-        m_BannerCanvas.renderMode = RenderMode.WorldSpace;
-        m_BannerCanvas.worldCamera = camera;
-        m_BannerCanvas.sortingOrder = 210;
-
-        var background = DesktopUiStyle.Rect(rect, "Background", Vector2.one * 0.5f,
-            Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
-        DesktopWindow.Stretch(background, Vector2.zero, Vector2.zero);
-        DesktopUiStyle.Card(background, DesktopUiStyle.StatusPanel);
-        foreach (var shadow in background.GetComponents<Shadow>())
-            shadow.enabled = false;
-        DesktopUiStyle.RoundedBorder(background, DesktopUiStyle.StatusBorder);
-        DesktopUiStyle.CornerBrackets(background, DesktopUiStyle.HoloCyan, 16f, 2f);
-        DesktopUiStyle.Hairline(rect, "Title Divider", new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 0.5f), new Vector2(0f, -54f), new Vector2(960f, 1.5f), DesktopUiStyle.HoloHairline);
-
-        m_BannerTitle = DesktopWindow.Label(DesktopUiStyle.Rect(rect, "Title",
-            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(960f, 40f)),
-            28, TextAnchor.MiddleCenter);
-        m_BannerTitle.font = DesktopUiStyle.DisplayFont;
-        m_BannerTitle.color = DesktopUiStyle.HoloCyan;
-        DesktopUiStyle.TextShadow(m_BannerTitle.rectTransform);
-
-        m_BannerBody = DesktopWindow.Label(DesktopUiStyle.Rect(rect, "Body",
-            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(960f, 98f)),
-            24, TextAnchor.MiddleCenter);
-        m_BannerBody.color = new Color(1f, 1f, 1f, 0.96f);
-        DesktopUiStyle.TextShadow(m_BannerBody.rectTransform);
-
-        DesktopUiStyle.ApplyHudOverlay(m_BannerCanvas);
-    }
-
-    void PositionBanner(Camera camera)
-    {
-        const float distance = 0.88f;
-        const float verticalOffset = 0.118f;
-        m_BannerCanvas.worldCamera = camera;
-        m_BannerCanvas.transform.localScale = Vector3.one * 0.00055f;
-        // Sit comfortably right below the AR visor top compass strip (~7.6 deg above eye center) with zero overlap on VR headsets.
-        m_BannerCanvas.transform.SetPositionAndRotation(
-            camera.transform.TransformPoint(new Vector3(0f, verticalOffset, distance)),
-            camera.transform.rotation);
-    }
-
-    void EnsureWaypoint()
-    {
-        if (m_Waypoint != null)
-            return;
-        var obj = new GameObject("Tutorial Waypoint Arrow");
-        obj.transform.SetParent(transform, false);
-        m_Waypoint = obj.AddComponent<TutorialWaypointArrow>();
-    }
-
     void HideAllGuidance()
     {
         m_CurrentPrompt = string.Empty;
+        currentGuidedTarget = null;
         ClearHighlight();
-        if (m_Waypoint != null)
-            m_Waypoint.Hide();
-        if (m_BannerCanvas != null)
-        {
-            m_BannerCanvas.enabled = false;
-            m_BannerCanvas.gameObject.SetActive(false);
-        }
+        if (m_Hud != null && m_Step == Step.MoveAndTurn)
+            m_Hud.SetDialogueSubtitle(string.Empty);
+        if (m_Hud != null && isActive)
+            m_Hud.SetObjectiveEntries(System.Array.Empty<DesktopGameHud.Objective>());
     }
 
     void OnDisable() => HideAllGuidance();

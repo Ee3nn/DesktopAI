@@ -3,29 +3,32 @@ using UnityEngine.UI;
 
 public static class DesktopUiStyle
 {
+    const float PanelCut = 12f;
+
     public static readonly Color Ink = new(0.08f, 0.12f, 0.17f, 1f);
     public static readonly Color Paper = new(0.98f, 0.98f, 0.96f, 1f);
     public static readonly Color Header = new(0.08f, 0.20f, 0.29f, 1f);
     public static readonly Color DarkPanel = new(0.025f, 0.068f, 0.108f, 0.98f);
-    public static readonly Color Accent = new(0.36f, 0.88f, 1f, 1f);
-    public static readonly Color HoloCyan = new(0.56f, 0.93f, 1f, 0.94f);
-    public static readonly Color HoloDim = new(0.68f, 0.88f, 0.96f, 0.72f);
-    public static readonly Color HoloGlass = new(0.022f, 0.082f, 0.135f, 0.36f);
-    public static readonly Color HoloHairline = new(0.48f, 0.90f, 1f, 0.44f);
+    public static readonly Color Accent = new(0.12f, 0.90f, 1f, 1f);
+    public static readonly Color HoloCyan = new(0.52f, 0.93f, 1f, 1f);
+    public static readonly Color HoloDim = new(0.72f, 0.88f, 0.94f, 0.90f);
+    public static readonly Color HoloGlass = new(0.012f, 0.046f, 0.078f, 0.68f);
+    public static readonly Color HoloHairline = new(0.31f, 0.84f, 1f, 0.42f);
+    public static readonly Color GuideAmber = new(1f, 0.73f, 0.20f, 1f);
     public static readonly Color Hover = new(0.77f, 0.92f, 0.96f, 1f);
     public static readonly Color HoverBorder = new(0.58f, 0.92f, 1f, 0.4f);
     public static readonly Color LightPanelHoverBorder = new(0.2f, 0.32f, 0.45f, 0.4f);
     public static readonly Color ActiveBorder = new(0.18f, 0.74f, 1f, 0.95f);
     public static readonly Color Lavender = new(0.73f, 0.65f, 1f, 1f);
-    public static readonly Color Mint = new(0.32f, 0.94f, 0.80f, 1f);
-    public static readonly Color Gold = new(1f, 0.80f, 0.28f, 1f);
-    public static readonly Color Alert = new(1f, 0.36f, 0.36f, 1f);
-    public static readonly Color StatusPanel = new(0.025f, 0.082f, 0.132f, 0.45f);
-    public static readonly Color StatusBorder = new(0.48f, 0.90f, 1f, 0.50f);
-    public static readonly Color StatusTile = new(0.04f, 0.14f, 0.22f, 0.3f);
-    public static readonly Color StatusTileActive = new(0.08f, 0.30f, 0.46f, 0.65f);
-    public static readonly Color AlyxSubtitle = new(0.961f, 0.910f, 0.494f, 1f);
-    public static readonly Color AlyxSubtitleHint = new(0.94f, 0.94f, 0.90f, 0.78f);
+    public static readonly Color Mint = new(0.20f, 0.97f, 0.84f, 1f);
+    public static readonly Color Gold = new(1f, 0.77f, 0.30f, 1f);
+    public static readonly Color Alert = new(1f, 0.31f, 0.29f, 1f);
+    public static readonly Color StatusPanel = new(0.010f, 0.048f, 0.084f, 0.45f);
+    public static readonly Color StatusBorder = new(0.26f, 0.85f, 1f, 0.46f);
+    public static readonly Color StatusTile = new(0.025f, 0.18f, 0.26f, 0.3f);
+    public static readonly Color StatusTileActive = new(0.035f, 0.36f, 0.49f, 0.65f);
+    public static readonly Color AlyxSubtitle = new(1f, 0.90f, 0.60f, 1f);
+    public static readonly Color AlyxSubtitleHint = new(0.73f, 0.92f, 1f, 0.92f);
     public static readonly Color AlyxSubtitleHintDim = new(0.82f, 0.82f, 0.78f, 0.50f);
     public static readonly Color AlyxSubtitleShadow = new(0.02f, 0.02f, 0.03f, 0.90f);
 
@@ -102,6 +105,25 @@ public static class DesktopUiStyle
         return image;
     }
 
+    public static Image TokenBar(RectTransform track, int segments)
+    {
+        var center = Vector2.one * 0.5f;
+        Hairline(track, "Track Surface", center, center, Vector2.zero, track.sizeDelta,
+            new Color(0.24f, 0.47f, 0.56f, 0.45f));
+        var fill = Hairline(track, "Bar Fill", center, center, Vector2.zero, track.sizeDelta, Mint);
+        fill.sprite = SolidWhiteSprite;
+        fill.type = Image.Type.Filled;
+        fill.fillMethod = Image.FillMethod.Horizontal;
+        fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+        for (var i = 1; i < segments; i++)
+        {
+            var width = track.sizeDelta.y * (i * 2 == segments ? 0.4f : 0.24f);
+            Hairline(track, "Notch " + i, new Vector2(i / (float)segments, 0.5f), center,
+                Vector2.zero, new Vector2(width, track.sizeDelta.y), DarkPanel);
+        }
+        return fill;
+    }
+
     public static void CornerBrackets(RectTransform rect, Color color, float length = 14f, float thickness = 2f)
     {
         for (var i = 0; i < 4; i++)
@@ -109,8 +131,9 @@ public static class DesktopUiStyle
             var right = (i & 1) != 0;
             var top = (i & 2) == 0;
             var anchor = new Vector2(right ? 1f : 0f, top ? 1f : 0f);
-            Hairline(rect, "Bracket H " + i, anchor, anchor, Vector2.zero, new Vector2(length, thickness), color);
-            Hairline(rect, "Bracket V " + i, anchor, anchor, Vector2.zero, new Vector2(thickness, length), color);
+            var inset = right == top ? (right ? -PanelCut : PanelCut) : 0f;
+            Hairline(rect, "Bracket H " + i, anchor, anchor, Vector2.right * inset, new Vector2(length, thickness), color);
+            Hairline(rect, "Bracket V " + i, anchor, anchor, Vector2.up * inset, new Vector2(thickness, length), color);
         }
     }
 
@@ -141,7 +164,11 @@ public static class DesktopUiStyle
 
     public static void TextShadow(RectTransform rect, float alpha = 0.72f)
     {
-        TextGlow(rect, Mathf.Clamp(alpha * 1.45f, 0.85f, 1.35f), 1.05f);
+        if (rect.TryGetComponent<DesktopTextGlow>(out var glow))
+            glow.enabled = false;
+        var shadow = GetShadow(rect);
+        shadow.effectColor = new Color(0f, 0.012f, 0.028f, alpha);
+        shadow.effectDistance = new Vector2(0f, -1.5f);
     }
 
     public static SubtitleTextShadow ApplySubtitleShadow(RectTransform rect, float outlineRadius = 2.1f,
@@ -372,19 +399,22 @@ public static class DesktopUiStyle
 
     public static void DropShadow(RectTransform rect)
     {
-        Shadow dropShadow = null;
+        var dropShadow = GetShadow(rect);
+        dropShadow.effectColor = new Color(0.05f, 0.08f, 0.18f, 0.32f);
+        dropShadow.effectDistance = new Vector2(0f, -6f);
+    }
+
+    static Shadow GetShadow(RectTransform rect)
+    {
         // Outline inherits Shadow; don't overwrite the border when configuring the shadow.
         foreach (var effect in rect.GetComponents<Shadow>())
         {
             if (effect is Outline)
                 continue;
-            dropShadow = effect;
-            break;
+            effect.enabled = true;
+            return effect;
         }
-        if (dropShadow == null)
-            dropShadow = rect.gameObject.AddComponent<Shadow>();
-        dropShadow.effectColor = new Color(0.05f, 0.08f, 0.18f, 0.32f);
-        dropShadow.effectDistance = new Vector2(0f, -6f);
+        return rect.gameObject.AddComponent<Shadow>();
     }
 
     public static Text Label(RectTransform rect, int size, Color color,
@@ -404,7 +434,8 @@ public static class DesktopUiStyle
         text.resizeTextMinSize = Mathf.Max(14, size / 2);
         text.resizeTextMaxSize = size;
         text.raycastTarget = false;
-        TextGlow(rect, 0.90f, 0.92f);
+        if (rect.TryGetComponent<DesktopTextGlow>(out var existing))
+            existing.enabled = false;
         return text;
     }
 
@@ -415,9 +446,7 @@ public static class DesktopUiStyle
         text.font = DisplayFont;
         text.resizeTextForBestFit = false;
         if (glow)
-            TextGlow(rect, 1.25f, 1.15f);
-        else if (rect.TryGetComponent<DesktopTextGlow>(out var existing))
-            existing.enabled = false;
+            TextGlow(rect, 0.11f, 0.82f);
         return text;
     }
 
@@ -428,9 +457,7 @@ public static class DesktopUiStyle
         text.font = TelemetryFont;
         text.resizeTextForBestFit = false;
         if (glow)
-            TextGlow(rect, 1.00f, 0.98f);
-        else if (rect.TryGetComponent<DesktopTextGlow>(out var existing))
-            existing.enabled = false;
+            TextGlow(rect, 0.10f, 0.78f);
         return text;
     }
 
@@ -441,9 +468,7 @@ public static class DesktopUiStyle
         text.font = HeadingFont;
         text.resizeTextForBestFit = false;
         if (glow)
-            TextGlow(rect, 1.20f, 1.12f);
-        else if (rect.TryGetComponent<DesktopTextGlow>(out var existing))
-            existing.enabled = false;
+            TextGlow(rect, 0.26f, 0.80f);
         return text;
     }
 
@@ -454,9 +479,7 @@ public static class DesktopUiStyle
         text.font = BodyLightFont;
         text.resizeTextForBestFit = false;
         if (glow)
-            TextGlow(rect, 0.95f, 0.95f);
-        else if (rect.TryGetComponent<DesktopTextGlow>(out var existing))
-            existing.enabled = false;
+            TextGlow(rect, 0.18f, 0.72f);
         return text;
     }
 
@@ -557,7 +580,7 @@ public static class DesktopUiStyle
                 for (var x = 0; x < size; x++)
                 {
                     var distance = new Vector2(x + 0.5f - size * 0.5f, y + 0.5f - size * 0.5f).magnitude;
-                    var alpha = Mathf.Clamp01(63f - distance) * Mathf.Clamp01(distance - 48f);
+                    var alpha = Mathf.Clamp01(63f - distance) * Mathf.Clamp01(distance - 54f);
                     pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
                 }
             }
@@ -575,39 +598,8 @@ public static class DesktopUiStyle
     {
         get
         {
-            if (s_RoundedBorderSprite != null)
-                return s_RoundedBorderSprite;
-
-            const int size = 64;
-            const float radius = 8f;
-            const float thickness = 1.6f;
-            s_RoundedBorderTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "Desktop Rounded Border",
-                hideFlags = HideFlags.HideAndDontSave,
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-            var pixels = new Color[size * size];
-            for (var y = 0; y < size; y++)
-            {
-                for (var x = 0; x < size; x++)
-                {
-                    var cornerDistance = new Vector2(
-                        Mathf.Max(Mathf.Abs(x + 0.5f - size * 0.5f) - (size * 0.5f - radius), 0f),
-                        Mathf.Max(Mathf.Abs(y + 0.5f - size * 0.5f) - (size * 0.5f - radius), 0f));
-                    var inset = radius - cornerDistance.magnitude;
-                    var alpha = Mathf.Clamp01(inset + 0.5f) * Mathf.Clamp01(thickness - inset + 0.5f);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-                }
-            }
-            s_RoundedBorderTexture.SetPixels(pixels);
-            s_RoundedBorderTexture.Apply(false, true);
-            s_RoundedBorderSprite = Sprite.Create(s_RoundedBorderTexture, new Rect(0, 0, size, size),
-                new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect,
-                new Vector4(radius, radius, radius, radius));
-            s_RoundedBorderSprite.hideFlags = HideFlags.HideAndDontSave;
-            RegisterResourceCleanup();
+            if (s_RoundedBorderSprite == null)
+                s_RoundedBorderSprite = BuildPanelSprite(true, out s_RoundedBorderTexture);
             return s_RoundedBorderSprite;
         }
     }
@@ -616,39 +608,41 @@ public static class DesktopUiStyle
     {
         get
         {
-            if (s_RoundedSprite != null)
-                return s_RoundedSprite;
-
-            const int size = 64;
-            const float radius = 8f;
-            s_RoundedTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "Desktop Rounded Card",
-                hideFlags = HideFlags.HideAndDontSave,
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-            var pixels = new Color[size * size];
-            for (var y = 0; y < size; y++)
-            {
-                for (var x = 0; x < size; x++)
-                {
-                    var cornerDistance = new Vector2(
-                        Mathf.Max(Mathf.Abs(x + 0.5f - size * 0.5f) - (size * 0.5f - radius), 0f),
-                        Mathf.Max(Mathf.Abs(y + 0.5f - size * 0.5f) - (size * 0.5f - radius), 0f));
-                    pixels[y * size + x] = new Color(1f, 1f, 1f,
-                        Mathf.Clamp01(radius - cornerDistance.magnitude + 0.5f));
-                }
-            }
-            s_RoundedTexture.SetPixels(pixels);
-            s_RoundedTexture.Apply(false, true);
-            s_RoundedSprite = Sprite.Create(s_RoundedTexture, new Rect(0, 0, size, size),
-                new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect,
-                new Vector4(radius, radius, radius, radius));
-            s_RoundedSprite.hideFlags = HideFlags.HideAndDontSave;
-            RegisterResourceCleanup();
+            if (s_RoundedSprite == null)
+                s_RoundedSprite = BuildPanelSprite(false, out s_RoundedTexture);
             return s_RoundedSprite;
         }
+    }
+
+    static Sprite BuildPanelSprite(bool border, out Texture2D texture)
+    {
+        const int size = 48;
+        texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = border ? "Desktop Glass Edge" : "Desktop Glass",
+            hideFlags = HideFlags.HideAndDontSave,
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        var pixels = new Color[size * size];
+        for (var y = 0; y < size; y++)
+        for (var x = 0; x < size; x++)
+        {
+            var edge = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y)) + 0.5f;
+            var cut = (Mathf.Min(x + y + 1, 2 * size - x - y - 1) - PanelCut) * 0.7071f;
+            var inset = Mathf.Min(edge, cut);
+            var alpha = Mathf.Clamp01(inset + 0.5f);
+            if (border)
+                alpha *= Mathf.Clamp01(2f - inset);
+            pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+        }
+        texture.SetPixels(pixels);
+        texture.Apply(false, true);
+        var sprite = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * 0.5f,
+            100f, 0, SpriteMeshType.FullRect, Vector4.one * (PanelCut + 2f));
+        sprite.hideFlags = HideFlags.HideAndDontSave;
+        RegisterResourceCleanup();
+        return sprite;
     }
 
     static void RegisterResourceCleanup()

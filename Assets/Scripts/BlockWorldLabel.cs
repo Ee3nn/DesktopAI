@@ -6,7 +6,7 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 public sealed class BlockWorldLabel : MonoBehaviour
 {
     const string LabelObjectName = "Projected Label";
-    static readonly Vector2 CardSize = new(480f, 100f);
+    static readonly Vector2 CardSize = new(252f, 100f);
 
     [SerializeField, Min(0f)]
     [Tooltip("Additional space between the top of the block and its label.")]
@@ -88,7 +88,7 @@ public sealed class BlockWorldLabel : MonoBehaviour
         if (!card.TryGetComponent<Canvas>(out m_Canvas))
             m_Canvas = card.gameObject.AddComponent<Canvas>();
         m_Canvas.renderMode = RenderMode.WorldSpace;
-        var background = DesktopUiStyle.Card(card, DesktopUiStyle.StatusPanel);
+        var background = DesktopUiStyle.Card(card, DesktopUiStyle.HoloGlass);
         foreach (var shadow in card.GetComponents<Shadow>())
             shadow.enabled = false;
         if (Application.isPlaying && (m_FolderCollider != null || m_IsBin))
@@ -99,15 +99,15 @@ public sealed class BlockWorldLabel : MonoBehaviour
             raycaster.checkFor3DOcclusion = true;
         }
         DesktopUiStyle.RoundedBorder(card, DesktopUiStyle.StatusBorder);
-        DesktopUiStyle.CornerBrackets(card, DesktopUiStyle.HoloCyan, 12f, 2f);
+        var left = new Vector2(0f, 0.5f);
+        DesktopUiStyle.Hairline(card, "Index", left, left, Vector2.zero, new Vector2(5f, 48f),
+            m_IsBin ? DesktopUiStyle.Alert : m_FolderCollider != null ? DesktopUiStyle.Accent : DesktopUiStyle.HoloDim);
 
         DisableChild(card, "Type Badge");
         DisableChild(card, "Detail");
-        m_Title = DesktopUiStyle.Label(DesktopUiStyle.Rect(card, "Name",
+        m_Title = DesktopUiStyle.HeadingLabel(DesktopUiStyle.Rect(card, "Name",
             Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero,
-            new Vector2(436f, 76f)), 34, Color.white, TextAnchor.MiddleCenter);
-        m_Title.resizeTextForBestFit = false;
-        m_Title.fontStyle = FontStyle.Normal;
+            new Vector2(CardSize.x - 44f, 76f)), 34, Color.white, TextAnchor.MiddleCenter, false);
         DesktopUiStyle.TextShadow(m_Title.rectTransform);
     }
 
@@ -155,7 +155,7 @@ public sealed class BlockWorldLabel : MonoBehaviour
     void PositionLabel()
     {
         var playerCamera = Camera.main;
-        var scale = Mathf.Max(m_CharacterSize, 0.001f) * 0.06f;
+        var scale = Mathf.Max(m_CharacterSize, 0.001f) * 0.072f;
         var top = m_BlockRenderer != null ? m_BlockRenderer.bounds.max.y : transform.position.y;
         if (m_FolderVisualRenderers != null && m_FolderVisualRenderers.Length > 0)
         {

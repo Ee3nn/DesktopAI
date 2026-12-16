@@ -83,6 +83,12 @@ public sealed class ChapterFlowTests
         Assert.That(Step(tutorial), Is.EqualTo("GrabAndDrop"));
         Assert.That(note.gameObject.activeInHierarchy, Is.True);
         Assert.That(practice.gameObject.activeInHierarchy, Is.False);
+        yield return null;
+        Assert.That(Camera.main.transform.Find("Tutorial Guide Canvas"), Is.Null);
+        var waypoint = hud.transform.Find("Action Waypoint");
+        var command = waypoint.Find("Callout/Action").GetComponent<Text>();
+        Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.True);
+        Assert.That(command.text, Does.Contain("GRIP"));
 
         var manager = Object.FindFirstObjectByType<XRInteractionManager>();
         var grab = note.GetComponent<XRGrabInteractable>();
@@ -113,6 +119,7 @@ public sealed class ChapterFlowTests
         Call(controller, "Open", documents, true);
         yield return null;
         Assert.That(Step(tutorial), Is.EqualTo("ExtractFile"), "Opening the window is not extraction.");
+        Assert.That(command.text, Does.Contain("DRAG"));
         var ray = CreateRay();
         Assert.That((bool)Call(controller, "TryExtractFile", note, ray,
             documents.transform.position + Vector3.back * 2f + Vector3.up * 0.5f), Is.True);
@@ -122,6 +129,7 @@ public sealed class ChapterFlowTests
         yield return null;
         Assert.That(Step(tutorial), Is.EqualTo("UseExitPad"), "Releasing the extracted file must not regress the tutorial.");
         Assert.That(pad.gameObject.activeInHierarchy, Is.True);
+        Assert.That(command.text, Does.Contain("EXIT PAD"));
         Assert.That(Get<int>(hud, "tokens"), Is.EqualTo(10000));
         origin.MoveCameraToWorldLocation(new Vector3(pad.transform.position.x,
             Camera.main.transform.position.y, pad.transform.position.z));

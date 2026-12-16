@@ -32,6 +32,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     const float WallClearance = 1.65f;
     const float SubFloorDepth = 2.4f;
     const float SocketFace = 0.55f;
+    const float DisplayConnectorScale = 1.6f;
 
     // Thermal & PWM fan curve constants.
     const float IdleCpuTempC = 35f;
@@ -51,31 +52,29 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
 
     sealed class SocketProfile
     {
-        public readonly string label;
         public readonly float tongueWidth;
         public readonly int contacts;
         public readonly Vector2[] outline;
 
-        public SocketProfile(string label, float tongueWidth, int contacts, params Vector2[] outline)
+        public SocketProfile(float tongueWidth, int contacts, params Vector2[] outline)
         {
-            this.label = label;
             this.tongueWidth = tongueWidth;
             this.contacts = contacts;
             this.outline = outline;
         }
     }
 
-    static readonly SocketProfile UsbA = new("USB-A", 0.68f, 4,
+    static readonly SocketProfile UsbA = new(0.68f, 4,
         new(-0.42f, 0.21f), new(0.42f, 0.21f), new(0.42f, -0.21f), new(-0.42f, -0.21f));
-    static readonly SocketProfile UsbC = new("USB-C", 0.44f, 12,
+    static readonly SocketProfile UsbC = new(0.44f, 12,
         new(-0.21f, 0.16f), new(0.21f, 0.16f), new(0.29f, 0.14f), new(0.35f, 0.08f),
         new(0.37f, 0f), new(0.35f, -0.08f), new(0.29f, -0.14f), new(0.21f, -0.16f),
         new(-0.21f, -0.16f), new(-0.29f, -0.14f), new(-0.35f, -0.08f), new(-0.37f, 0f),
         new(-0.35f, 0.08f), new(-0.29f, 0.14f));
-    static readonly SocketProfile Hdmi = new("HDMI", 0.62f, 10,
+    static readonly SocketProfile Hdmi = new(0.62f, 10,
         new(-0.46f, 0.20f), new(0.46f, 0.20f), new(0.46f, -0.04f),
         new(0.30f, -0.20f), new(-0.30f, -0.20f), new(-0.46f, -0.04f));
-    static readonly SocketProfile DisplayPort = new("DP", 0.66f, 10,
+    static readonly SocketProfile DisplayPort = new(0.66f, 10,
         new(-0.46f, 0.20f), new(0.46f, 0.20f), new(0.46f, -0.04f),
         new(0.30f, -0.20f), new(-0.46f, -0.20f));
 
@@ -1053,11 +1052,15 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         ComputerHardwareGeometry.MeshBuilder fanGlowBuilder,
         List<FanSpin> fans, WallFrame w)
     {
-        var s = Mathf.Min(w.width / 15.7f, w.height / 9.75f);
+        // Fit the card and the wider output together, reserving a metre for each beveled corner.
+        const float cardWidth = 13f;
+        const float bracketX = cardWidth * 0.5f + 0.34f;
+        const float bracketWidth = 0.76f;
+        var s = Mathf.Min((w.width - 2f) / (2f * bracketX + bracketWidth), w.height / 9.75f);
         var rot = w.Rotation;
 
         var gpuY = 4.65f * s;
-        var gpuW = 13.0f * s;
+        var gpuW = cardWidth * s;
         var gpuH = 4.85f * s;
 
         // Recessed matte-black structural chassis support rails behind the giant GPU.
@@ -1150,18 +1153,17 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         lettering.text = "GEFORCE RTX";
         DesktopUiStyle.TextGlow(lettering.rectTransform, 0.54f, 1.06f, new Color(0.20f, 0.38f, 1f));
 
-        // Keep the output on the rack side of the card, clear of the corner post in narrow rooms.
-        var ioBracketX = Mathf.Min(gpuW * 0.5f + 0.24f * s, w.width * 0.5f - 1.25f);
-        var output = w.Point(ioBracketX, gpuY, SocketFace);
+        var output = w.Point(bracketX * s, gpuY, SocketFace);
         b.AddBox(SubMetalGunmetal, output - w.inward * 0.17f,
-            new Vector3(0.56f * s, gpuH + 0.70f * s, 0.34f), rot, 0.6f);
+            new Vector3(bracketWidth * s, gpuH + 0.70f * s, 0.34f), rot, 0.6f);
         for (var side = -1; side <= 1; side += 2)
         for (var vent = 0; vent < 4; vent++)
         {
-            b.AddQuad(SubChassisDark, output + w.up * (side * (0.87f + vent * 0.48f) * s) + w.inward * 0.01f,
-                w.right, w.up, 0.32f * s, 0.22f * s, w.inward);
+            b.AddQuad(SubChassisDark, output + w.up * (side * (1.02f + vent * 0.48f) * s) + w.inward * 0.01f,
+                w.right, w.up, 0.48f * s, 0.22f * s, w.inward);
         }
-        b.AddSocketRim(SubMetalGunmetal, SubAccentSubtle, output, w.up, -w.right, w.inward, DisplayPort.outline, s);
+        b.AddSocketRim(SubMetalGunmetal, SubAccentSubtle, output, w.up, -w.right, w.inward,
+            DisplayPort.outline, DisplayConnectorScale * s);
         var plug = AddDisplayPlug(b, w, output, s, vertical: true);
 
         var gpuFanSize = 3.55f * s;
@@ -1338,33 +1340,27 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
                 w.inward, 0.035f * s, consoleLed, consoleLed);
         }
 
-        var pixelSize = s / 200f;
-        var labels = CreateHardwareDisplay("Rack Port Labels", w, w.Point(0f, w.height * 0.5f, SocketFace + 0.006f),
-            new Vector2(w.width, w.height) / pixelSize, pixelSize);
         Vector3 RackSocket(SocketProfile socket, float x, float y, bool occupied = false)
         {
             var center = w.Point(x, y, SocketFace);
-            b.AddSocketRim(SubMetalGunmetal, SubAccentSubtle, center, w.right, w.up, w.inward, socket.outline, s);
+            var scale = socket == Hdmi || socket == DisplayPort ? DisplayConnectorScale * s : s;
+            b.AddSocketRim(SubMetalGunmetal, SubAccentSubtle, center, w.right, w.up, w.inward, socket.outline, scale);
             if (!occupied)
-                AddSocketContacts(b, w, center, socket, s);
-            var label = DesktopUiStyle.Rect(labels, $"{socket.label} {labels.childCount}", Vector2.one * 0.5f,
-                Vector2.one * 0.5f, new Vector2(x, y - 0.38f * s - w.height * 0.5f) / pixelSize, new Vector2(188f, 64f));
-            DesktopUiStyle.DisplayLabel(label, 46, DesktopUiStyle.HoloDim, TextAnchor.MiddleCenter, false).text = socket.label;
+                AddSocketContacts(b, w, center, socket, scale);
             return center;
         }
 
-        AddSocketPanel(b, w, 0f, 5.65f * s, recessW - 0.10f * s, 1.18f * s, s);
-        var portY = 5.78f * s;
-        RackSocket(Hdmi, -2.30f * s, portY);
-        RackSocket(UsbC, -1.15f * s, portY);
-        AddUsbReceiver(b, w, RackSocket(UsbA, 0f, portY, occupied: true), s);
-        RackSocket(UsbC, 1.15f * s, portY);
-        RackSocket(DisplayPort, 2.30f * s, portY);
+        var portY = 5.65f * s;
+        AddSocketPanel(b, w, 0f, portY, recessW - 0.10f * s, 1.18f * s, s);
+        RackSocket(UsbC, -2.10f * s, portY);
+        AddUsbReceiver(b, w, RackSocket(UsbA, -0.70f * s, portY, occupied: true), s);
+        RackSocket(UsbA, 0.70f * s, portY);
+        RackSocket(UsbC, 2.10f * s, portY);
 
         for (var blade = 0; blade < 2; blade++)
         {
             var by = (6.88f + blade * 1.02f) * s;
-            AddServerBlade(b, w, 0f, by, recessW - 0.10f * s, 0.84f * s, blade, (byte)(48 + blade * 83));
+            AddServerBlade(b, w, 0f, by, recessW - 0.10f * s, 0.84f * s, blade == 0, (byte)(48 + blade * 83));
         }
 
         // LOWER-CENTER PATCH PANEL (below User Orders Display) + Drooping Jet-Black Data Patch Cables.
@@ -1391,25 +1387,29 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
             for (var blade = 0; blade < 3; blade++)
             {
                 var by = (6.35f + blade * 0.88f) * s;
-                AddServerBlade(b, w, rx, by, sideRackW - 0.08f * s, 0.76f * s, blade == 1 ? 0 : 1,
+                AddServerBlade(b, w, rx, by, sideRackW - 0.08f * s, 0.76f * s, blade == 1,
                     (byte)(110 + (side + 1) * 41 + blade * 29));
             }
 
-            AddSocketPanel(b, w, rx, 4.60f * s, sideRackW - 0.10f * s, 2.08f * s, s);
-            var pitch = Mathf.Min(1.40f * s, (sideRackW - 0.40f * s) / 3f);
-            RackSocket(UsbA, rx - pitch, 5.21f * s);
-            RackSocket(UsbC, rx, 5.21f * s);
-            RackSocket(UsbA, rx + pitch, 5.21f * s);
-            var input = RackSocket(DisplayPort, rx - pitch, 4.26f * s, occupied: side < 0);
-            RackSocket(Hdmi, rx, 4.26f * s);
-            RackSocket(DisplayPort, rx + pitch, 4.26f * s);
+            var bayWidth = sideRackW - 0.10f * s;
+            AddDriveBank(b, w, rx, 5.29f * s, bayWidth, s);
+            var displayY = 4.16f * s;
+            AddSocketPanel(b, w, rx, displayY, bayWidth, 1.06f * s, s);
+            var displayX = rx + side * (bayWidth * 0.5f - 1.16f * s);
+            var ventWidth = bayWidth - 2.50f * s;
+            for (var slat = -2; slat <= 2; slat++)
+                b.AddBox(SubHeatsinkBlack, w.Point(rx - side * 0.95f * s, displayY + slat * 0.13f * s, SocketFace + 0.025f),
+                    new Vector3(ventWidth, 0.06f * s, 0.06f), rot);
             if (side < 0)
             {
+                var input = RackSocket(DisplayPort, displayX, displayY, occupied: true);
                 var rackPlug = AddDisplayPlug(b, w, input, s);
                 AddDisplayCable(b, w, gpuOutput, rackPlug, s);
             }
+            else
+                RackSocket(Hdmi, displayX, displayY);
 
-            AddServerBlade(b, w, rx, 3.05f * s, sideRackW - 0.10f * s, 0.80f * s, 2, (byte)(65 + side * 15));
+            AddServerBlade(b, w, rx, 3.05f * s, bayWidth, 0.80f * s, false, (byte)(65 + side * 15));
 
             // Lower patch panel + 3 drooping jet-black catenary server cable bundles (luminous electricity only!).
             var patchY = 2.15f * s;
@@ -1446,6 +1446,25 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
                 SocketFace - 0.03f), w.inward, 0.05f * s, 0.035f, 6);
     }
 
+    static void AddDriveBank(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, float x, float y, float width, float s)
+    {
+        AddSocketPanel(b, w, x, y, width, 0.92f * s, s);
+        var pitch = (width - 0.38f * s) / 4f;
+        for (var drive = 0; drive < 4; drive++)
+        {
+            var cx = x + (drive - 1.5f) * pitch;
+            Vector3 Face(float u, float v, float depth) => w.Point(cx + u * pitch, y + v * s, SocketFace + depth);
+            b.AddBox(SubHeatsinkBlack, Face(0f, 0f, 0.04f), new Vector3(pitch * 0.93f, 0.66f * s, 0.10f), w.Rotation);
+            for (var slot = -2; slot <= 2; slot++)
+                b.AddQuad(SubChassisDark, Face(slot * 0.12f, 0.11f, 0.095f), w.right, w.up,
+                    pitch * 0.065f, 0.25f * s, w.inward);
+            b.AddBox(SubMetalGunmetal, Face(-0.07f, -0.16f, 0.13f),
+                new Vector3(pitch * 0.62f, 0.11f * s, 0.10f), w.Rotation);
+            b.AddQuad(SubServerLeds, Face(0.32f, -0.16f, 0.10f), w.right, w.up,
+                0.10f * s, 0.16f * s, w.inward, 1f / 12f, 0.25f, new Color32((byte)(drive * 47 + 32), 255, 255, 255));
+        }
+    }
+
     static void AddSocketContacts(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, Vector3 center,
         SocketProfile socket, float s)
     {
@@ -1463,22 +1482,14 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         }
     }
 
-    void AddUsbReceiver(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, Vector3 socket, float s)
+    static void AddUsbReceiver(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, Vector3 socket, float s)
     {
         Vector3 At(float depth) => socket + w.inward * depth;
         b.AddBox(SubMetalGunmetal, At(0.09f), new Vector3(0.70f * s, 0.28f * s, 0.18f), w.Rotation);
         b.AddBox(SubHeatsinkBlack, At(0.32f), new Vector3(0.79f * s, 0.40f * s, 0.32f), w.Rotation);
         b.AddBox(SubChassisDark, At(0.48f), new Vector3(0.71f * s, 0.34f * s, 0.04f), w.Rotation);
-        var signal = new Color32(26, 255, 130, 200);
-        for (var bar = 0; bar < 3; bar++)
-        {
-            var p = At(0.505f) + w.right * ((0.16f + bar * 0.064f) * s) - w.up * (0.08f * s);
-            b.AddLightStrip(SubInlay, p, p + w.up * ((0.064f + bar * 0.06f) * s), w.inward, 0.033f * s, signal, signal);
-        }
-        var face = CreateHardwareDisplay("USB Receiver", w, At(0.506f) - w.right * (0.10f * s),
-            new Vector2(132f, 74f), 0.0036f * s);
-        var mark = DesktopUiStyle.Rect(face, "Wireless Band", Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, face.sizeDelta);
-        DesktopUiStyle.DisplayLabel(mark, 51, Color.white, TextAnchor.MiddleCenter, false).text = "2.4G";
+        for (var ridge = 0; ridge < 3; ridge++)
+            b.AddBox(SubChassisDark, At(0.27f + ridge * 0.065f), new Vector3(0.81f * s, 0.43f * s, 0.026f), w.Rotation);
     }
 
     static Vector3 AddDisplayPlug(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, Vector3 socket, float s,
@@ -1486,25 +1497,35 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     {
         var rot = vertical ? Quaternion.LookRotation(w.inward, -w.right) : w.Rotation;
         Vector3 At(float depth) => socket + w.inward * depth;
-        b.AddBox(SubMetalGunmetal, At(0.08f), new Vector3(0.66f * s, 0.20f * s, 0.16f), rot);
-        b.AddBox(SubHeatsinkBlack, At(0.21f), new Vector3(0.81f * s, 0.37f * s, 0.16f), rot);
-        b.AddBox(SubAccentSubtle, At(0.20f), new Vector3(0.82f * s, 0.38f * s, 0.025f), rot);
-        b.AddBox(SubChassisDark, At(0.29f), new Vector3(0.68f * s, 0.33f * s, 0.04f), rot);
-        return At(0.31f);
+        var scale = DisplayConnectorScale * s;
+        b.AddBox(SubMetalGunmetal, At(0.08f), new Vector3(0.66f * scale, 0.20f * scale, 0.16f), rot);
+        b.AddBox(SubHeatsinkBlack, At(0.23f), new Vector3(0.81f * scale, 0.37f * scale, 0.20f), rot);
+        b.AddBox(SubMetalGunmetal, At(0.20f), new Vector3(0.82f * scale, 0.38f * scale, 0.035f), rot);
+        b.AddBox(SubChassisDark, At(0.34f), new Vector3(0.70f * scale, 0.32f * scale, 0.04f), rot);
+        b.AddCylinder(SubMetalGunmetal, At(0.35f), w.inward, 0.19f * s, 0.055f, 12);
+        return At(0.36f);
     }
 
     void AddDisplayCable(ComputerHardwareGeometry.MeshBuilder b, WallFrame west, Vector3 gpuPlug, Vector3 rackPlug, float s)
     {
-        // Leave room for each strain relief before the sleeve bends down around the southwest post.
-        var gpuBend = gpuPlug + west.right * 0.36f;
-        var rackBend = rackPlug + west.inward * 0.36f;
-        var corner = west.Point(-west.width * 0.5f + 1.10f, Mathf.Min(rackPlug.y, gpuPlug.y) - 1.16f * s, 1.10f);
-        // A level return keeps the inside of the corner from folding in small folder rooms.
+        // Quarter-circle elbows keep the thicker sleeve clear of the floor without pinching at either plug.
+        const float elbow = 0.21f;
+        const float handle = elbow * 0.5523f;
+        var gpuBend = gpuPlug + (west.right - west.up) * elbow;
+        var rackBend = rackPlug + (west.inward - west.up) * elbow;
+        var corner = new Vector3(rackBend.x, Mathf.Min(rackBend.y, gpuBend.y) - 1.16f * s, gpuBend.z);
         var rackReturn = new Vector3(rackBend.x, corner.y, rackBend.z);
-        AddBentConduit(b, new[]
+        var path = ComputerHardwareGeometry.BuildBezierPath(gpuPlug, gpuPlug + west.right * handle,
+            gpuBend + west.up * handle, gpuBend, 8);
+        path.RemoveAt(path.Count - 1);
+        path.AddRange(ComputerHardwareGeometry.BuildFilletedPath(new[]
         {
-            gpuPlug, gpuBend, gpuBend - west.up * (0.62f * s), corner, rackReturn, rackBend, rackPlug
-        }, 0.085f * s, 0.41f * s, CableTag(true, 1f));
+            gpuBend, gpuBend - west.up * (0.58f * s), corner, rackReturn, rackBend
+        }, 0.36f * s, 6));
+        path.RemoveAt(path.Count - 1);
+        path.AddRange(ComputerHardwareGeometry.BuildBezierPath(rackBend, rackBend + west.up * handle,
+            rackPlug + west.inward * handle, rackPlug, 8));
+        b.AddTube(SubCurrentCable, path, 0.13f * s, 12, CableTag(true, 1f));
     }
 
     void AddPatchLead(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, List<Vector3> path, float s, bool forward)
@@ -1516,7 +1537,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     }
 
     static void AddServerBlade(ComputerHardwareGeometry.MeshBuilder b, WallFrame w, float x, float y,
-        float width, float height, int portRows, byte seed)
+        float width, float height, bool meter, byte seed)
     {
         var tag = new Color32(seed, 255, 255, 255);
         Vector3 Face(float u, float v, float depth) => w.Point(x + u * width, y + v * height, depth);
@@ -1534,29 +1555,16 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         b.AddQuad(SubServerLeds, Face(-0.37f, 0.12f, 0.62f), w.right, w.up,
             width * 0.10f, height * 0.29f, w.inward, 0.25f, 0.5f, tag);
 
-        var ports = portRows == 2 ? 10 : 3;
-        var pitch = portRows == 2 ? 0.071f : 0.094f;
-        for (var row = 0; row < portRows; row++)
-        for (var col = 0; col < ports; col++)
-        {
-            var u = -0.255f + col * pitch;
-            var v = (row - (portRows - 1) * 0.5f) * 0.35f;
-            var portW = pitch * width * 0.88f;
-            var portH = height * (portRows == 2 ? 0.31f : 0.50f);
-            b.AddQuad(SubMetalGunmetal, Face(u, v, 0.62f), w.right, w.up, portW, portH, w.inward);
-            b.AddQuad(SubChassisDark, Face(u, v, 0.63f), w.right, w.up, portW * 0.83f, portH * 0.72f, w.inward);
-            b.AddQuad(SubChassisDark, Face(u, v, 0.635f), w.right, w.up, portW * 0.44f, portH * 0.94f, w.inward);
-        }
-        if (portRows < 2)
-        {
-            var meter = portRows == 0;
-            b.AddQuad(SubServerLeds, Face(meter ? -0.025f : 0.132f, 0f, 0.62f), w.right, w.up,
-                width * (meter ? 0.54f : 0.245f), height * (meter ? 0.68f : 0.27f), w.inward,
-                meter ? 1f : 0.5f, meter ? 1f : 0.25f, tag);
-            for (var slat = -2; slat <= 2; slat++)
-                b.AddQuad(SubHeatsinkBlack, Face(0.346f, slat * 0.135f, 0.62f), w.right, w.up,
-                    width * 0.145f, height * 0.065f, w.inward);
-        }
+        if (!meter)
+            for (var slot = 0; slot < 12; slot++)
+                b.AddQuad(SubHeatsinkBlack, Face(-0.28f + slot * 0.023f, 0f, 0.62f), w.right, w.up,
+                    width * 0.012f, height * 0.56f, w.inward);
+        b.AddQuad(SubServerLeds, Face(meter ? -0.025f : 0.132f, 0f, 0.62f), w.right, w.up,
+            width * (meter ? 0.54f : 0.245f), height * (meter ? 0.68f : 0.27f), w.inward,
+            meter ? 1f : 0.5f, meter ? 1f : 0.25f, tag);
+        for (var slat = -2; slat <= 2; slat++)
+            b.AddQuad(SubHeatsinkBlack, Face(0.346f, slat * 0.135f, 0.62f), w.right, w.up,
+                width * 0.145f, height * 0.065f, w.inward);
     }
 
     /// <summary>

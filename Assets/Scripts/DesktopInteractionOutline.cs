@@ -91,7 +91,7 @@ public sealed class DesktopInteractionOutline : MonoBehaviour
         EnsureFrame();
         depth -= 0.01f;
         var pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
-        var thickness = depth * (active ? 0.004f : tutorial ? Mathf.Lerp(0.0045f, 0.007f, pulse) : 0.0025f);
+        var thickness = depth * (active ? 0.004f : tutorial ? Mathf.Lerp(0.0025f, 0.004f, pulse) : 0.0025f);
         var center = (min + max) * (depth * 0.5f);
         m_Frame.SetPositionAndRotation(camera.transform.TransformPoint(new Vector3(center.x, center.y, depth)),
             camera.transform.rotation);
@@ -102,7 +102,7 @@ public sealed class DesktopInteractionOutline : MonoBehaviour
             1f / Mathf.Max(Mathf.Abs(inherited.y), 0.0001f), 1f / Mathf.Max(Mathf.Abs(inherited.z), 0.0001f));
         var size = (max - min) * depth + Vector2.one * (thickness * 3f);
         m_Frame.sizeDelta = size;
-        var tutorialColor = Color.Lerp(DesktopUiStyle.Gold, new Color(1f, 0.96f, 0.65f, 1f), pulse);
+        var tutorialColor = Color.Lerp(DesktopUiStyle.Accent, DesktopUiStyle.HoloCyan, pulse);
         var edgeColor = active ? DesktopUiStyle.ActiveBorder :
             tutorial ? (hovered ? Color.Lerp(tutorialColor, DesktopUiStyle.Accent, 0.45f) : tutorialColor) :
             DesktopUiStyle.HoverBorder;

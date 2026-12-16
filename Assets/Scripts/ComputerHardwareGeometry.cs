@@ -233,6 +233,31 @@ internal static class ComputerHardwareGeometry
             }
         }
 
+        public void AddSocketRim(int metal, int lip, Vector3 center, Vector3 right, Vector3 up,
+            Vector3 forward, Vector2[] profile, float scale)
+        {
+            // Clockwise profiles preserve the keyed corners of each connector, including the inside of the shell.
+            var front = forward * 0.10f;
+            Vector3 Outer(Vector2 p) => center + (right * p.x + up * p.y) * scale;
+            Vector3 Inner(Vector2 p) => center + (right * (p.x * 0.91f) + up * (p.y * 0.80f)) * scale;
+            for (var i = 0; i < profile.Length; i++)
+            {
+                var a = profile[i];
+                var b = profile[(i + 1) % profile.Length];
+                var oa = Outer(a);
+                var ob = Outer(b);
+                var ia = Inner(a);
+                var ib = Inner(b);
+                var side = Vector3.Cross(ob - oa, forward).normalized;
+                AddQuad(metal, oa, ob, ob + front, oa + front, side,
+                    Vector2.zero, Vector2.right, Vector2.one, Vector2.up, Color.white);
+                AddQuad(metal, ia, ib, ib + front, ia + front, -side,
+                    Vector2.zero, Vector2.right, Vector2.one, Vector2.up, Color.white);
+                AddQuad(lip, oa + front, ob + front, ib + front, ia + front, forward,
+                    Vector2.zero, Vector2.right, Vector2.one, Vector2.up, Color.white);
+            }
+        }
+
         /// <summary>
         /// Builds a chamfered octagonal bracket (CPU retention housing / waterblock frame).
         /// </summary>

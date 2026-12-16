@@ -73,7 +73,7 @@ public sealed class ComputerHardwareEnclosureTests
 
         var root = (GameObject)EnclosureType.GetProperty("enclosureRoot").GetValue(enclosure);
         var fanCount = (int)EnclosureType.GetProperty("spinningFanCount").GetValue(enclosure);
-        Assert.That(fanCount, Is.GreaterThanOrEqualTo(25), "Should build GPU, server rack, intake, and ceiling fans.");
+        Assert.That(fanCount, Is.EqualTo(12), "Only the GPU, intake stacks and roof radiator should spin.");
 
         var rotor0 = root.transform.Find("Fan Rotor 0");
         var rotor1 = root.transform.Find("Fan Rotor 1");
@@ -108,7 +108,7 @@ public sealed class ComputerHardwareEnclosureTests
                 ("North Motherboard & CPU Temp", new Vector3(0f, 0.25f, 1f)),
                 ("East Fans & Cables", new Vector3(1f, 0.22f, 0f)),
                 ("South GPU Wall", new Vector3(0f, 0.20f, -1f)),
-                ("West Server & User Orders", new Vector3(-1f, 0.22f, 0f)),
+                ("West Server I/O & User Orders", new Vector3(-1f, 0.22f, 0f)),
                 ("Overhead Roof Radiator", new Vector3(0f, 1f, 0.08f))
             };
 
@@ -428,6 +428,52 @@ public sealed class ComputerHardwareEnclosureTests
         return count;
     }
 
+    static void AssertRackConnections(Transform root, Transform gpu)
+    {
+        var ports = root.Find("Rack Port Labels").GetComponentsInChildren<Text>();
+        var receiver = root.Find("USB Receiver");
+        Assert.That(receiver, Is.Not.Null);
+        Assert.That(Array.Exists(ports, p => p.text == "USB-A" &&
+            Vector3.Distance(p.transform.position, receiver.position) < 0.8f), Is.True, "Receiver must sit on a USB-A socket.");
+        Assert.That(Array.Exists(ports, p => p.text == "USB-C"), Is.True);
+        Assert.That(Array.Exists(ports, p => p.text == "HDMI"), Is.True);
+        var displayPorts = new List<Vector3>();
+        foreach (var port in ports)
+            if (port.text == "DP")
+                displayPorts.Add(root.InverseTransformPoint(port.transform.position));
+        Assert.That(displayPorts, Is.Not.Empty);
+
+        // The two ends of a continuous cable share a timing tag even across a corner.
+        var chassis = root.Find("Static Hardware Chassis");
+        var mesh = chassis.GetComponent<MeshFilter>().sharedMesh;
+        var materials = chassis.GetComponent<MeshRenderer>().sharedMaterials;
+        var vertices = mesh.vertices;
+        var tags = mesh.colors32;
+        var uv = new List<Vector3>();
+        mesh.GetUVs(0, uv);
+        var onGpu = new HashSet<Color32>();
+        var onRack = new HashSet<Color32>();
+        var gpuDepth = gpu.localPosition.z;
+        for (var sub = 0; sub < materials.Length; sub++)
+        {
+            if (materials[sub].shader.name != "DesktopAI/HardwareCurrent")
+                continue;
+            foreach (var i in mesh.GetTriangles(sub))
+            {
+                if (uv[i].z != 0f && uv[i].z != 1f)
+                    continue;
+                var p = vertices[i];
+                if (p.x < 0f && Mathf.Abs(p.z - gpuDepth) < 0.3f)
+                    onGpu.Add(tags[i]);
+                foreach (var port in displayPorts)
+                    if (p.y > port.y && Vector3.Distance(port, p) < 0.75f)
+                        onRack.Add(tags[i]);
+            }
+        }
+        onGpu.IntersectWith(onRack);
+        Assert.That(onGpu.Count, Is.EqualTo(1), "Exactly one DisplayPort cable should reach the GPU.");
+    }
+
     static void AssertEnclosure(Component ground, string context)
     {
         Assert.That(ground, Is.Not.Null, context);
@@ -443,13 +489,13 @@ public sealed class ComputerHardwareEnclosureTests
         Assert.That(root.transform.Find("Fan Optical LED Halos").GetComponent<Renderer>().bounds.min.z,
             Is.GreaterThan(gpu.position.z + 0.5f), "GPU fans must have no LED rings.");
         Assert.That(root.GetComponentsInChildren<Collider>(), Is.Empty, $"{context}: Enclosure must not add colliders.");
+        AssertRackConnections(root.transform, gpu);
 
         var renderers = root.GetComponentsInChildren<MeshRenderer>();
-        Assert.That(renderers.Length, Is.GreaterThanOrEqualTo(28), $"{context}: Should render chassis, fan halos, and spinning rotors.");
-
         var foundShaders = new HashSet<string>();
         var bounds = renderers[0].bounds;
         var gpuFans = 0;
+        var roofFans = 0;
         var intakeFans = new int[2];
         foreach (var renderer in renderers)
         {
@@ -469,12 +515,17 @@ public sealed class ComputerHardwareEnclosureTests
                 $"{context}: Only GPU rotors should have unlit blades.");
             if (isGpu)
                 gpuFans++;
-            if (Vector3.Dot(renderer.transform.forward, -ground.transform.right) > 0.99f)
+            else if (Vector3.Dot(renderer.transform.forward, -ground.transform.right) > 0.99f)
                 intakeFans[renderer.transform.localPosition.z < 0f ? 0 : 1]++;
+            else if (Vector3.Dot(renderer.transform.forward, -ground.transform.up) > 0.99f)
+                roofFans++;
+            else
+                Assert.Fail($"{context}: Server rack sockets must not have cooling rotors.");
         }
 
         Assert.That(gpuFans, Is.EqualTo(3));
         Assert.That(intakeFans, Is.EqualTo(new[] { 3, 3 }), "Two vertical intake stacks should flank the east cable run.");
+        Assert.That(roofFans, Is.EqualTo(3));
         Assert.That(foundShaders, Does.Contain("DesktopAI/HardwareCurrent"), context);
         Assert.That(foundShaders, Does.Contain("DesktopAI/HardwareInlay"), context);
         Assert.That(foundShaders, Does.Contain("DesktopAI/HardwareFanGlow"), context);

@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
-using UnityEngine.XR.Interaction.Toolkit.UI;
 using System;
 using System.Collections.Generic;
 
@@ -53,10 +52,8 @@ public sealed class DesktopGameHud : MonoBehaviour
     SubtitleGazeFollow m_DialogueFollow;
     Material m_DialogueOverlayMaterial;
     Text m_DialogueText;
-    Text m_DialogueHint;
-    Button m_DialogueButton;
     string m_DialogueSubtitle;
-    bool m_DismissalAllowed;
+    bool m_TutorialCaption;
     DesktopWindow m_MessageWindow;
     Text m_MessageText;
     string m_DisplayedMessage;
@@ -67,7 +64,7 @@ public sealed class DesktopGameHud : MonoBehaviour
     Action m_MessageAction;
     string m_ActionLabel = "Retry";
 
-    public event System.Action dialogueDismissed;
+    public event Action dialogueFinished;
     public int tokens => m_RemainingTokens;
     public int health => m_Health;
     public int maxHealth => m_MaxHealth;
@@ -124,10 +121,10 @@ public sealed class DesktopGameHud : MonoBehaviour
             m_DialogueGroup.alpha = CaptionOpacity(m_FadeAt);
             if (m_DialogueGroup.alpha <= 0f)
             {
-                if (m_DismissalAllowed)
-                    DismissDialogue();
-                else
-                    SetDialogueSubtitle(string.Empty);
+                var advance = !m_TutorialCaption;
+                SetDialogueSubtitle(string.Empty);
+                if (advance)
+                    dialogueFinished?.Invoke();
             }
         }
         if (m_MessageText != null && m_DisplayedMessage != m_Subtitle)
@@ -213,34 +210,28 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_MessageRequested = !string.IsNullOrWhiteSpace(subtitle);
     }
 
-    public void SetDialogueSubtitle(string subtitle) => SetCaption(subtitle, DialogueViewportY);
+    public void SetDialogueSubtitle(string subtitle) => SetCaption(subtitle, tutorial: false);
 
-    internal void SetTutorialCaption(string subtitle) => SetCaption(subtitle, 0.16f);
+    internal void SetTutorialCaption(string subtitle) => SetCaption(subtitle, tutorial: true);
 
-    void SetCaption(string subtitle, float viewportY)
+    void SetCaption(string subtitle, bool tutorial)
     {
         m_DialogueSubtitle = subtitle;
-        m_DismissalAllowed = false;
-        m_FadeAt = float.PositiveInfinity;
+        m_TutorialCaption = tutorial;
+        m_FadeAt = !tutorial && hasDialogue
+            ? Time.unscaledTime + SpeechSeconds(subtitle) + CaptionHold
+            : float.PositiveInfinity;
         if (m_DialogueCanvas == null)
             EnsureHud();
         if (m_DialogueFollow != null)
-            m_DialogueFollow.Configure(DialogueDistance, viewportY, DialogueRotationSmoothTime, DialoguePositionSmoothTime);
-        RefreshDialogue();
-    }
-
-    public void AllowDialogueDismissal()
-    {
-        if (!hasDialogue || m_DismissalAllowed)
-            return;
-        m_DismissalAllowed = true;
-        m_FadeAt = Time.unscaledTime + SpeechSeconds(m_DialogueSubtitle) + CaptionHold;
+            m_DialogueFollow.Configure(DialogueDistance, tutorial ? 0.16f : DialogueViewportY,
+                DialogueRotationSmoothTime, DialoguePositionSmoothTime);
         RefreshDialogue();
     }
 
     internal void FinishTutorialCaption()
     {
-        if (hasDialogue && float.IsPositiveInfinity(m_FadeAt))
+        if (m_TutorialCaption && hasDialogue && float.IsPositiveInfinity(m_FadeAt))
             m_FadeAt = Time.unscaledTime + CaptionHold;
     }
 
@@ -275,14 +266,6 @@ public sealed class DesktopGameHud : MonoBehaviour
         return Mathf.Max(1.2f, seconds);
     }
 
-    void DismissDialogue()
-    {
-        if (!m_DismissalAllowed || !m_DialogueCanvas.gameObject.activeSelf)
-            return;
-        SetDialogueSubtitle(string.Empty);
-        dialogueDismissed?.Invoke();
-    }
-
     void RefreshDialogue()
     {
         if (m_DialogueCanvas == null)
@@ -301,15 +284,8 @@ public sealed class DesktopGameHud : MonoBehaviour
         }
         m_DialogueText.text = m_DialogueSubtitle;
         m_DialogueGroup.alpha = 1f;
-        m_DialogueGroup.blocksRaycasts = m_DismissalAllowed;
-        m_DialogueButton.interactable = m_DismissalAllowed;
-        m_DialogueHint.text = m_DismissalAllowed
-            ? "Point here and press the trigger to skip" : string.Empty;
         if (overlayMaterial != null)
-        {
-            foreach (var graphic in m_DialogueCanvas.GetComponentsInChildren<Graphic>(true))
-                graphic.material = overlayMaterial;
-        }
+            m_DialogueText.material = overlayMaterial;
         if (visible)
         {
             if (camera != null && m_DialogueFollow != null &&
@@ -416,6 +392,8 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_DialogueCanvas = EnsureCanvas(DialogueCanvasName, camera.transform, new Vector2(1100f, 230f), camera);
         if (!m_DialogueCanvas.TryGetComponent(out m_DialogueGroup))
             m_DialogueGroup = m_DialogueCanvas.gameObject.AddComponent<CanvasGroup>();
+        m_DialogueGroup.blocksRaycasts = false;
+        m_DialogueGroup.interactable = false;
         m_DialogueText = DesktopUiStyle.Readout(m_DialogueCanvas, "Dialogue", 36);
         m_DialogueCanvas.sortingOrder = DialogueSortingOrder;
         if (!m_DialogueCanvas.TryGetComponent(out m_DialogueFollow))
@@ -432,43 +410,15 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_DialogueText.alignment = TextAnchor.MiddleCenter;
         m_DialogueText.color = DesktopUiStyle.AlyxSubtitle;
         DesktopUiStyle.ApplySubtitleShadow(m_DialogueText.rectTransform, 2.2f, 0.90f);
-        DesktopWindow.Stretch(m_DialogueText.rectTransform, new Vector2(28f, 52f), new Vector2(28f, 14f));
+        DesktopWindow.Stretch(m_DialogueText.rectTransform, new Vector2(28f, 14f), new Vector2(28f, 14f));
 
-        foreach (var legacyName in new[] { "Hint Divider", "Continue Footer" })
+        foreach (var legacyName in new[] { "Hint Divider", "Continue Footer", "Continue Hint" })
         {
             var legacy = m_DialogueCanvas.transform.Find(legacyName);
             if (legacy != null)
                 legacy.gameObject.SetActive(false);
         }
 
-        m_DialogueHint = DesktopWindow.Label(DesktopUiStyle.Rect(m_DialogueCanvas.transform, "Continue Hint",
-            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1020f, 38f)),
-            24, TextAnchor.MiddleCenter);
-        m_DialogueHint.font = DesktopUiStyle.TelemetryFont;
-        m_DialogueHint.resizeTextForBestFit = false;
-        m_DialogueHint.color = Color.white;
-        DesktopUiStyle.ApplySubtitleShadow(m_DialogueHint.rectTransform, 1.5f, 0.82f);
-
-        if (!m_DialogueCanvas.TryGetComponent(out m_DialogueButton))
-            m_DialogueButton = m_DialogueCanvas.gameObject.AddComponent<Button>();
-        m_DialogueButton.targetGraphic = m_DialogueHint;
-        m_DialogueButton.navigation = new Navigation { mode = Navigation.Mode.None };
-        var buttonColors = ColorBlock.defaultColorBlock;
-        buttonColors.normalColor = DesktopUiStyle.AlyxSubtitleHint;
-        buttonColors.highlightedColor = DesktopUiStyle.AlyxSubtitle;
-        buttonColors.pressedColor = Color.white;
-        buttonColors.selectedColor = DesktopUiStyle.AlyxSubtitleHint;
-        buttonColors.disabledColor = DesktopUiStyle.AlyxSubtitleHintDim;
-        buttonColors.fadeDuration = 0.08f;
-        m_DialogueButton.colors = buttonColors;
-        m_DialogueButton.onClick.RemoveAllListeners();
-        m_DialogueButton.onClick.AddListener(DismissDialogue);
-
-        if (!m_DialogueCanvas.TryGetComponent<TrackedDeviceGraphicRaycaster>(out var raycaster))
-            raycaster = m_DialogueCanvas.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
-        raycaster.enabled = true;
-        raycaster.checkFor3DOcclusion = false;
-        raycaster.checkFor2DOcclusion = false;
         RefreshDialogue();
     }
 

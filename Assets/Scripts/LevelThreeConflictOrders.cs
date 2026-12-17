@@ -59,7 +59,7 @@ public sealed class LevelThreeConflictOrders : MonoBehaviour
     readonly HashSet<DesktopFileItem> m_ObservedFiles = new();
     int m_PhaseIndex;
     bool m_PhaseRevealed;
-    bool m_WaitingForDismissal;
+    bool m_DialoguePlaying;
     bool m_Ready;
     bool m_Failed;
     bool m_Retrying;
@@ -104,7 +104,7 @@ public sealed class LevelThreeConflictOrders : MonoBehaviour
         m_OpeningDelay = new FirstOrderDelay(m_PlayerHead.position, m_FirstOrderDelay);
         m_Budget = new DesktopTokenBudget(TimeLimitSeconds, m_PlayerHead.position);
         m_Hud.SetTokens(DesktopGameHud.TokenCapacity);
-        m_Hud.dialogueDismissed += OnDismissed;
+        m_Hud.dialogueFinished += OnDialogueFinished;
         foreach (var phase in m_Phases)
             foreach (var option in phase.options)
                 if (m_ObservedFiles.Add(option.target))
@@ -193,7 +193,7 @@ public sealed class LevelThreeConflictOrders : MonoBehaviour
         if (m_Navigator == null)
             m_Navigator = GetComponent<FolderSceneNavigator>();
 
-        var paused = m_OpeningDelay != null || m_WaitingForDismissal ||
+        var paused = m_OpeningDelay != null || m_DialoguePlaying ||
             (m_Navigator != null && m_Navigator.isTransitioning);
         var depleted = m_Budget.Tick(m_PlayerHead.position, Time.unscaledDeltaTime, paused);
         m_Hud.SetTokens(m_Budget.tokensRemaining);
@@ -307,29 +307,27 @@ public sealed class LevelThreeConflictOrders : MonoBehaviour
         if (m_DialogueQueue.Count > 0)
         {
             m_Ready = false;
-            m_WaitingForDismissal = true;
+            m_DialoguePlaying = true;
             m_Hud.SetDialogueSubtitle(m_DialogueQueue.Dequeue());
-            m_Hud.AllowDialogueDismissal();
             return;
         }
-        m_WaitingForDismissal = false;
+        m_DialoguePlaying = false;
         m_PhaseRevealed = true;
         m_Ready = true;
         RefreshObjectives();
     }
 
-    void OnDismissed()
+    void OnDialogueFinished()
     {
-        if (!m_WaitingForDismissal || m_Failed || isComplete)
+        if (!m_DialoguePlaying || m_Failed || isComplete)
             return;
-        m_WaitingForDismissal = false;
         PresentNextDialogueOrReveal();
     }
 
     void CompleteLevel()
     {
         m_Ready = false;
-        m_WaitingForDismissal = false;
+        m_DialoguePlaying = false;
         m_DialogueQueue.Clear();
         m_PhaseIndex = m_Phases.Length;
         m_PhaseRevealed = false;
@@ -342,7 +340,7 @@ public sealed class LevelThreeConflictOrders : MonoBehaviour
     {
         m_Failed = true;
         m_Ready = false;
-        m_WaitingForDismissal = false;
+        m_DialoguePlaying = false;
         m_DialogueQueue.Clear();
         m_Hud.SetDialogueSubtitle(string.Empty);
         m_Hud.ShowRetryMessage(
@@ -389,10 +387,10 @@ public sealed class LevelThreeConflictOrders : MonoBehaviour
     void OnDisable()
     {
         if (m_Hud != null)
-            m_Hud.dialogueDismissed -= OnDismissed;
-        if (m_WaitingForDismissal && m_Hud != null)
+            m_Hud.dialogueFinished -= OnDialogueFinished;
+        if (m_DialoguePlaying && m_Hud != null)
             m_Hud.SetDialogueSubtitle(string.Empty);
-        m_WaitingForDismissal = false;
+        m_DialoguePlaying = false;
         m_DialogueQueue.Clear();
         foreach (var file in m_ObservedFiles)
             if (file != null)

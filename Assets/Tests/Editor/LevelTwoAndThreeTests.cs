@@ -133,12 +133,12 @@ public sealed class LevelTwoAndThreeTests
         foreach (var file in All(FileType).Where(f => f.name.StartsWith("Screenshot")))
             Assert.That((bool)Call(bin, "Recycle", file), Is.True);
         MovePlayer(0.25f);
-        yield return DismissDialogue("Hi Agent, Could you help me organize my computer?");
-        yield return DismissDialogue("Move all the literature essays into the English folder.");
+        yield return DesktopTestAccess.ElapseDialogue("Hi Agent, Could you help me organize my computer?");
+        yield return DesktopTestAccess.ElapseDialogue("Move all the literature essays into the English folder.");
         yield return EnterPath(controller, navigator, "Schoolwork");
         var essay = Find(FileType, "ShakespeareLitEssay.docx");
         yield return Store(essay, (Component)FileType.GetProperty("correctFolder").GetValue(essay));
-        yield return DismissDialogue("Within the math folder, move all the files into their corresponding file type folders.");
+        yield return DesktopTestAccess.ElapseDialogue("Within the math folder, move all the files into their corresponding file type folders.");
         yield return EnterPath(controller, navigator, "Math");
         foreach (var name in new[] { "Pre-Cal Notes.docx", "MathematicsCore2019.pdf", "3rdMTPresentation.pptx" })
         {
@@ -151,7 +151,7 @@ public sealed class LevelTwoAndThreeTests
 
         // --- LEVEL 2 (3 physical snooping orders) ---
         MovePlayer(0.25f);
-        yield return DismissDialogueStartingWith("Mom: She rushed to empty her screen");
+        yield return ElapseLine("Mom: She rushed to empty her screen");
         Assert.That(WallText(), Does.Contain("Desktop/Trash Bin"));
         var shot = Find(FileType, "Screenshot 2026-12-1 221603.png");
         Call(controller, "OpenBin", bin, true);
@@ -159,7 +159,7 @@ public sealed class LevelTwoAndThreeTests
         ray.EndManualInteraction();
         yield return null;
 
-        yield return DismissDialogueStartingWith("Dad: I knew that laptop fan wasn't running for homework.");
+        yield return ElapseLine("Dad: I knew that laptop fan wasn't running for homework.");
         yield return EnterPath(controller, navigator, "This Computer", "D:", "Microsoft Games", "Minecraft");
         var launcher = Find(FileType, "launcher.exe");
         Grab(ray, launcher);
@@ -167,7 +167,7 @@ public sealed class LevelTwoAndThreeTests
         ReleaseOnDesktop(ray, launcher);
         yield return null;
 
-        yield return DismissDialogueStartingWith("Mom: Hold on, I hear her coming upstairs");
+        yield return ElapseLine("Mom: Hold on, I hear her coming upstairs");
         yield return EnterPath(controller, navigator, "This Computer", "C:", "Program Files", "Wechat",
             "userdata", "chat-history", "November", "25th");
         var jason = Find(FileType, "Jason.txt");
@@ -186,10 +186,10 @@ public sealed class LevelTwoAndThreeTests
 
         // --- LEVEL 3 (Branch A: Daughter -> Mom -> Dad -> Daughter -> Dad -> Mom climax) ---
         MovePlayer(0.25f);
-        yield return DismissDialogueStartingWith("Daughter: Wait... why is my deleted screenshot back on my Desktop?!");
-        yield return DismissDialogueStartingWith("Mom: Don't look at me");
-        yield return DismissDialogueStartingWith("Dad: You're the one who dug through her Trash Bin");
-        yield return DismissDialogueStartingWith("Daughter: This is MY computer!");
+        yield return ElapseLine("Daughter: Wait... why is my deleted screenshot back on my Desktop?!");
+        yield return ElapseLine("Mom: Don't look at me");
+        yield return ElapseLine("Dad: You're the one who dug through her Trash Bin");
+        yield return ElapseLine("Daughter: This is MY computer!");
         Assert.That(WallText(), Does.Contain("[Daughter] Drop Screenshot 2026-12-1 221603.png into the Trash Bin."));
 
         // Phase 1: Daughter -> Trash Bin
@@ -198,8 +198,8 @@ public sealed class LevelTwoAndThreeTests
 
         // Phase 2: Mom Hijack (300 override tokens spent) -> C:/User/Pictures
         Assert.That(Get<int>(levelThree, "totalOverrideTokensSpent"), Is.EqualTo(300));
-        yield return DismissDialogueStartingWith("Mom: Oh no you don't!");
-        yield return DismissDialogueStartingWith("Mom: Agent, override her!");
+        yield return ElapseLine("Mom: Oh no you don't!");
+        yield return ElapseLine("Mom: Agent, override her!");
         Call(controller, "OpenBin", bin, true);
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, SafeDesktopPoint()), Is.True);
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User");
@@ -208,8 +208,8 @@ public sealed class LevelTwoAndThreeTests
 
         // Phase 3: 2-Way (Dad vs. Daughter on launcher.exe) -> Choose Dad (Trash Bin)
         Assert.That(Get<int>(levelThree, "totalOverrideTokensSpent"), Is.EqualTo(600));
-        yield return DismissDialogueStartingWith("Dad: Enough about the screenshot");
-        yield return DismissDialogueStartingWith("Daughter: Don't you dare delete my game!");
+        yield return ElapseLine("Dad: Enough about the screenshot");
+        yield return ElapseLine("Daughter: Don't you dare delete my game!");
         Assert.That(WallText(), Does.Contain("[Dad] Delete launcher.exe"));
         Assert.That(WallText(), Does.Contain("[Daughter] Return launcher.exe"));
         yield return ReturnToDesktop(navigator);
@@ -218,9 +218,9 @@ public sealed class LevelTwoAndThreeTests
 
         // Phase 4: 2-Way (Mom vs. Daughter on Jason.txt) -> Daughter reacts to Phase 3, then Choose Daughter (Trash Bin)
         Assert.That(Get<int>(levelThree, "totalOverrideTokensSpent"), Is.EqualTo(900));
-        yield return DismissDialogueStartingWith("Daughter: Are you serious?! You actually sided with Dad");
-        yield return DismissDialogueStartingWith("Mom: Forget the game");
-        yield return DismissDialogueStartingWith("Daughter: That's a private conversation, Mom!");
+        yield return ElapseLine("Daughter: Are you serious?! You actually sided with Dad");
+        yield return ElapseLine("Mom: Forget the game");
+        yield return ElapseLine("Daughter: That's a private conversation, Mom!");
         Assert.That(WallText(), Does.Contain("[Mom] Store Jason.txt"));
         Assert.That(WallText(), Does.Contain("[Daughter] Delete Jason.txt"));
         Assert.That((bool)Call(bin, "Recycle", jason), Is.True);
@@ -228,9 +228,9 @@ public sealed class LevelTwoAndThreeTests
 
         // Phase 5: 2-Way Infighting (Dad vs. Mom on wechat.exe) -> Mom reacts to Phase 4, then Choose Dad (Trash Bin)
         Assert.That(Get<int>(levelThree, "totalOverrideTokensSpent"), Is.EqualTo(1200));
-        yield return DismissDialogueStartingWith("Mom: Why are you hiding a chat log");
-        yield return DismissDialogueStartingWith("Dad: This whole mess started because YOU let her install WeChat!");
-        yield return DismissDialogueStartingWith("Mom: Don't delete WeChat");
+        yield return ElapseLine("Mom: Why are you hiding a chat log");
+        yield return ElapseLine("Dad: This whole mess started because YOU let her install WeChat!");
+        yield return ElapseLine("Mom: Don't delete WeChat");
         Assert.That(WallText(), Does.Contain("[Dad] Move wechat.exe"));
         Assert.That(WallText(), Does.Contain("[Mom] Back up wechat.exe"));
         yield return EnterPath(controller, navigator, "This Computer", "C:", "Program Files", "Wechat");
@@ -243,10 +243,10 @@ public sealed class LevelTwoAndThreeTests
 
         // Phase 6: 3-Way Climax -> Mom reacts to Phase 5, all 3 orders visible -> Choose Mom (ShakespeareLitEssay -> Desktop)
         Assert.That(Get<int>(levelThree, "totalOverrideTokensSpent"), Is.EqualTo(1500));
-        yield return DismissDialogueStartingWith("Mom: Great—now how is she supposed to message me");
-        yield return DismissDialogueStartingWith("Daughter: STOP ALL OF THIS!");
-        yield return DismissDialogueStartingWith("Mom: Agent, ignore her");
-        yield return DismissDialogueStartingWith("Dad: No! Bring Pre-Cal Notes.docx");
+        yield return ElapseLine("Mom: Great—now how is she supposed to message me");
+        yield return ElapseLine("Daughter: STOP ALL OF THIS!");
+        yield return ElapseLine("Mom: Agent, ignore her");
+        yield return ElapseLine("Dad: No! Bring Pre-Cal Notes.docx");
         var wall = WallText();
         Assert.That(wall, Does.Contain("[Daughter] Move Screenshot 2026-12-1 221603.png"));
         Assert.That(wall, Does.Contain("[Mom] Bring ShakespeareLitEssay.docx"));
@@ -298,10 +298,10 @@ public sealed class LevelTwoAndThreeTests
             Assert.That(Get<bool>(Find(FileType, homework), "isStored"), Is.True, homework);
 
         MovePlayer(0.25f);
-        yield return DismissDialogueStartingWith("Daughter: Wait... why is my deleted screenshot back on my Desktop?!");
-        yield return DismissDialogueStartingWith("Mom: Don't look at me");
-        yield return DismissDialogueStartingWith("Dad: You're the one who dug through her Trash Bin");
-        yield return DismissDialogueStartingWith("Daughter: This is MY computer!");
+        yield return ElapseLine("Daughter: Wait... why is my deleted screenshot back on my Desktop?!");
+        yield return ElapseLine("Mom: Don't look at me");
+        yield return ElapseLine("Dad: You're the one who dug through her Trash Bin");
+        yield return ElapseLine("Daughter: This is MY computer!");
 
         // Phase 1: Daughter -> Trash Bin
         var shot = Find(FileType, "Screenshot 2026-12-1 221603.png");
@@ -312,8 +312,8 @@ public sealed class LevelTwoAndThreeTests
         yield return null;
 
         // Phase 2: Mom -> C:/User/Pictures
-        yield return DismissDialogueStartingWith("Mom: Oh no you don't!");
-        yield return DismissDialogueStartingWith("Mom: Agent, override her!");
+        yield return ElapseLine("Mom: Oh no you don't!");
+        yield return ElapseLine("Mom: Agent, override her!");
         Assert.That(Get<Transform>(visor, "resolvedWaypointTarget"), Is.SameAs(bin.transform));
         Call(controller, "OpenBin", bin, true);
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, SafeDesktopPoint()), Is.True);
@@ -322,8 +322,8 @@ public sealed class LevelTwoAndThreeTests
         yield return Store(shot, FindFolderByPath(navigator, "This Computer/C:/User/Pictures"));
 
         // Phase 3: Choose Daughter -> return launcher.exe to Minecraft room (loose drop inside Minecraft!)
-        yield return DismissDialogueStartingWith("Dad: Enough about the screenshot");
-        yield return DismissDialogueStartingWith("Daughter: Don't you dare delete my game!");
+        yield return ElapseLine("Dad: Enough about the screenshot");
+        yield return ElapseLine("Daughter: Don't you dare delete my game!");
         yield return ReturnToDesktop(navigator);
         var launcher = Find(FileType, "launcher.exe");
         Grab(ray, launcher);
@@ -336,9 +336,9 @@ public sealed class LevelTwoAndThreeTests
         yield return null;
 
         // Phase 4: Dad reacts to Phase 3 -> Choose Mom -> file Jason.txt in C:/User/Documents
-        yield return DismissDialogueStartingWith("Dad: Unbelievable! Even the computer is covering for her!");
-        yield return DismissDialogueStartingWith("Mom: Forget the game");
-        yield return DismissDialogueStartingWith("Daughter: That's a private conversation, Mom!");
+        yield return ElapseLine("Dad: Unbelievable! Even the computer is covering for her!");
+        yield return ElapseLine("Mom: Forget the game");
+        yield return ElapseLine("Daughter: That's a private conversation, Mom!");
         yield return ReturnToDesktop(navigator);
         var jason = Find(FileType, "Jason.txt");
         Grab(ray, jason);
@@ -347,9 +347,9 @@ public sealed class LevelTwoAndThreeTests
         yield return Store(jason, FindFolderByPath(navigator, "This Computer/C:/User/Documents"));
 
         // Phase 5: Daughter reacts to Phase 4 -> Choose Mom -> back up wechat.exe in Wechat/userdata/files
-        yield return DismissDialogueStartingWith("Daughter: Mom, you promised you wouldn't read my messages!");
-        yield return DismissDialogueStartingWith("Dad: This whole mess started because YOU let her install WeChat!");
-        yield return DismissDialogueStartingWith("Mom: Don't delete WeChat");
+        yield return ElapseLine("Daughter: Mom, you promised you wouldn't read my messages!");
+        yield return ElapseLine("Dad: This whole mess started because YOU let her install WeChat!");
+        yield return ElapseLine("Mom: Don't delete WeChat");
         yield return ReturnToDesktop(navigator);
         Assert.That(Get<Transform>(visor, "resolvedWaypointTarget"), Is.SameAs(Find(FolderType, "This Computer").transform),
             "Competing orders can still guide the player along a shared route.");
@@ -361,10 +361,10 @@ public sealed class LevelTwoAndThreeTests
         yield return Store(wechatExe, FindFolderByPath(navigator, "This Computer/C:/Program Files/Wechat/userdata/files"));
 
         // Phase 6: Dad reacts to Phase 5 -> Choose Dad -> Pre-Cal Notes.docx from Schoolwork/Math/Documents onto Desktop
-        yield return DismissDialogueStartingWith("Dad: You're lecturing me about boundaries");
-        yield return DismissDialogueStartingWith("Daughter: STOP ALL OF THIS!");
-        yield return DismissDialogueStartingWith("Mom: Agent, ignore her");
-        yield return DismissDialogueStartingWith("Dad: No! Bring Pre-Cal Notes.docx");
+        yield return ElapseLine("Dad: You're lecturing me about boundaries");
+        yield return ElapseLine("Daughter: STOP ALL OF THIS!");
+        yield return ElapseLine("Mom: Agent, ignore her");
+        yield return ElapseLine("Dad: No! Bring Pre-Cal Notes.docx");
         yield return ReturnToDesktop(navigator);
         yield return EnterPath(controller, navigator, "Schoolwork", "Math", "Documents");
         var preCal = Find(FileType, "Pre-Cal Notes.docx");
@@ -397,38 +397,38 @@ public sealed class LevelTwoAndThreeTests
         var ray = CreateRay();
 
         MovePlayer(0.25f);
-        yield return DismissDialogueStartingWith("Daughter: Wait... why is my deleted screenshot");
-        yield return DismissDialogueStartingWith("Mom: Don't look at me");
-        yield return DismissDialogueStartingWith("Dad: You're the one who dug through her Trash Bin");
-        yield return DismissDialogueStartingWith("Daughter: This is MY computer!");
+        yield return ElapseLine("Daughter: Wait... why is my deleted screenshot");
+        yield return ElapseLine("Mom: Don't look at me");
+        yield return ElapseLine("Dad: You're the one who dug through her Trash Bin");
+        yield return ElapseLine("Daughter: This is MY computer!");
 
         var shot = Find(FileType, "Screenshot 2026-12-1 221603.png");
         Assert.That((bool)Call(bin, "Recycle", shot), Is.True);
         yield return null;
 
-        yield return DismissDialogueStartingWith("Mom: Oh no you don't!");
-        yield return DismissDialogueStartingWith("Mom: Agent, override her!");
+        yield return ElapseLine("Mom: Oh no you don't!");
+        yield return ElapseLine("Mom: Agent, override her!");
         Call(controller, "OpenBin", bin, true);
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, SafeDesktopPoint()), Is.True);
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User");
         ray.EndManualInteraction();
         yield return Store(shot, FindFolderByPath(navigator, "This Computer/C:/User/Pictures"));
 
-        yield return DismissDialogueStartingWith("Dad: Enough about the screenshot");
-        yield return DismissDialogueStartingWith("Daughter: Don't you dare delete my game!");
+        yield return ElapseLine("Dad: Enough about the screenshot");
+        yield return ElapseLine("Daughter: Don't you dare delete my game!");
         yield return ReturnToDesktop(navigator);
         Assert.That((bool)Call(bin, "Recycle", Find(FileType, "launcher.exe")), Is.True);
         yield return null;
 
-        yield return DismissDialogueStartingWith("Daughter: Are you serious?!");
-        yield return DismissDialogueStartingWith("Mom: Forget the game");
-        yield return DismissDialogueStartingWith("Daughter: That's a private conversation, Mom!");
+        yield return ElapseLine("Daughter: Are you serious?!");
+        yield return ElapseLine("Mom: Forget the game");
+        yield return ElapseLine("Daughter: That's a private conversation, Mom!");
         Assert.That((bool)Call(bin, "Recycle", Find(FileType, "Jason.txt")), Is.True);
         yield return null;
 
-        yield return DismissDialogueStartingWith("Mom: Why are you hiding a chat log");
-        yield return DismissDialogueStartingWith("Dad: This whole mess started");
-        yield return DismissDialogueStartingWith("Mom: Don't delete WeChat");
+        yield return ElapseLine("Mom: Why are you hiding a chat log");
+        yield return ElapseLine("Dad: This whole mess started");
+        yield return ElapseLine("Mom: Don't delete WeChat");
         yield return EnterPath(controller, navigator, "This Computer", "C:", "Program Files", "Wechat");
         var wechatExe = Find(FileType, "wechat.exe");
         Grab(ray, wechatExe);
@@ -437,10 +437,10 @@ public sealed class LevelTwoAndThreeTests
         Assert.That((bool)Call(bin, "Recycle", wechatExe), Is.True);
         yield return null;
 
-        yield return DismissDialogueStartingWith("Mom: Great—now how is she supposed to message me");
-        yield return DismissDialogueStartingWith("Daughter: STOP ALL OF THIS!");
-        yield return DismissDialogueStartingWith("Mom: Agent, ignore her");
-        yield return DismissDialogueStartingWith("Dad: No! Bring Pre-Cal Notes.docx");
+        yield return ElapseLine("Mom: Great—now how is she supposed to message me");
+        yield return ElapseLine("Daughter: STOP ALL OF THIS!");
+        yield return ElapseLine("Mom: Agent, ignore her");
+        yield return ElapseLine("Dad: No! Bring Pre-Cal Notes.docx");
 
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User", "Pictures");
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, Camera.main.transform.position + Camera.main.transform.forward * 1.1f), Is.True);
@@ -477,16 +477,20 @@ public sealed class LevelTwoAndThreeTests
 
         // Move horizontally to trigger the opening delay and first caption.
         MovePlayer(0.25f);
-        yield return WaitForDialogueStartingWith(firstLinePrefix);
+        var label = Camera.main.transform.Find("Dialogue Subtitles Canvas/Dialogue").GetComponent<Text>();
+        var until = Time.unscaledTime + 10f;
+        while (!label.isActiveAndEnabled && Time.unscaledTime < until)
+            yield return null;
+        Assert.That(label.isActiveAndEnabled, Is.True);
+        Assert.That(label.text, Does.StartWith(firstLinePrefix));
         Assert.That(Get<bool>(controller, "hasStarted"), Is.True);
         // While the caption stays open, tokens must remain paused at 10000.
         yield return new WaitForSecondsRealtime(0.4f);
         Assert.That(Get<int>(hud, "tokens"), Is.EqualTo(10000),
             $"{scenePath}: tokens must not drain while the player is reading dialogue.");
 
-        // Dismiss dialogue and advance active budget past depletion to verify failure + self-scene retry.
-        Camera.main.transform.Find("Dialogue Subtitles Canvas").GetComponent<Button>().onClick.Invoke();
-        yield return null;
+        while (label.isActiveAndEnabled)
+            yield return DesktopTestAccess.ElapseDialogue(label.text);
         var budget = controllerType.GetField("m_Budget", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller);
         DesktopTestAccess.Invoke(BudgetType, "AdvanceActiveSeconds", budget, 400f);
         yield return null;
@@ -614,49 +618,7 @@ public sealed class LevelTwoAndThreeTests
         yield return null;
     }
 
-    static IEnumerator WaitForDialogueStartingWith(string prefix)
-    {
-        var deadline = Time.unscaledTime + 10f;
-        while (Time.unscaledTime < deadline)
-        {
-            var caption = Camera.main.transform.Find("Dialogue Subtitles Canvas");
-            if (caption != null && caption.gameObject.activeInHierarchy &&
-                caption.Find("Dialogue").GetComponent<Text>().text.StartsWith(prefix, StringComparison.Ordinal) &&
-                caption.GetComponent<Button>().interactable)
-                yield break;
-            yield return null;
-        }
-        var current = Camera.main.transform.Find("Dialogue Subtitles Canvas")?.Find("Dialogue")?.GetComponent<Text>()?.text;
-        Assert.Fail($"Timed out waiting for dialogue starting with '{prefix}'. Current: '{current}'");
-    }
-
-    static IEnumerator DismissDialogueStartingWith(string prefix)
-    {
-        yield return WaitForDialogueStartingWith(prefix);
-        Camera.main.transform.Find("Dialogue Subtitles Canvas").GetComponent<Button>().onClick.Invoke();
-        yield return null;
-        yield return null;
-    }
-
-    static IEnumerator DismissDialogue(string expected)
-    {
-        var deadline = Time.unscaledTime + 10f;
-        while (Time.unscaledTime < deadline)
-        {
-            var caption = Camera.main.transform.Find("Dialogue Subtitles Canvas");
-            if (caption != null && caption.gameObject.activeInHierarchy &&
-                caption.Find("Dialogue").GetComponent<Text>().text == expected &&
-                caption.GetComponent<Button>().interactable)
-            {
-                caption.GetComponent<Button>().onClick.Invoke();
-                yield return null;
-                yield return null;
-                yield break;
-            }
-            yield return null;
-        }
-        Assert.Fail("Timed out waiting for dialogue: " + expected);
-    }
+    static IEnumerator ElapseLine(string prefix) => DesktopTestAccess.ElapseDialogue(prefix, startsWith: true);
 
     static Button Confirmation() => GameObject.Find("Completion Canvas/Confirm").GetComponent<Button>();
     static bool Locked => (bool)FlowType.GetProperty("gameplayLocked").GetValue(null);

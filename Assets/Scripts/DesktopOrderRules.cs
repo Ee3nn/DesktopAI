@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -102,7 +103,7 @@ public static class DesktopOrderRules
         if (kind == DesktopOrderDestinationKind.Folder && file.isBeingStored && file.storedFolder == destination)
             return $"Finishing: {name} -> {targetPath}";
 
-        var currentRoom = navigator != null ? navigator.currentPath : "Desktop";
+        var currentRoom = navigator != null ? navigator.currentRoomPath : "Desktop";
         if (file.isGrabbed)
         {
             if (kind == DesktopOrderDestinationKind.Desktop)
@@ -141,6 +142,27 @@ public static class DesktopOrderRules
             return $"Go to: {location}\nDo: Grab {name}, carry it to Desktop via the Exit Pad, and drop it on Desktop.";
 
         return $"Go to: {location}\nDo: Move {name} into {targetPath}.";
+    }
+
+    // Multi-file orders can have several directions, interleaved with "Finishing:" updates.
+    internal static IEnumerable<(string path, string action, int travelStart, int actionStart)> Steps(string directions)
+    {
+        const string travel = "Go to:";
+        var lines = directions.Split('\n');
+        var offset = 0;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var start = offset;
+            offset += lines[i].Length + 1;
+            if (!lines[i].StartsWith(travel, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var path = lines[i].Substring(travel.Length).Trim();
+            if (path.Length == 0)
+                continue;
+            var action = i + 1 < lines.Length && lines[i + 1].StartsWith("Do:", StringComparison.OrdinalIgnoreCase)
+                ? lines[i + 1] : null;
+            yield return (path, action, start, offset);
+        }
     }
 
     public static void StoreSilently(DesktopFileItem file, FolderDropTarget folder)

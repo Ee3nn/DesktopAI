@@ -19,7 +19,7 @@ public sealed class LevelOneOrders : MonoBehaviour
             (recycle ? file.isRecycled : file.isStored && file.storedFolder == file.correctFolder);
     }
 
-    enum DialogueState { None, WaitingToStart, AwaitingDismissal }
+    enum DialogueState { None, WaitingToStart, Playing }
 
     [SerializeField] DesktopGameHud m_Hud;
     [SerializeField] LevelTwoDiscoveryOrders m_NextChapter;
@@ -32,7 +32,7 @@ public sealed class LevelOneOrders : MonoBehaviour
     [Tooltip("Seconds after the player's first horizontal movement before the first dialogue appears. Later orders do not repeat this delay.")]
     float m_FirstOrderDelay = 2f;
     [SerializeField, Min(1f)]
-    [Tooltip("Minimum time before an order can advance. Orders with dialogue also wait for subtitle dismissal.")]
+    [Tooltip("Minimum time before an order can advance. Orders with dialogue also wait for the subtitle to fade.")]
     float m_MinimumOrderDisplayTime = 3f;
     int m_CurrentOrder;
     float m_ShownAt;
@@ -98,7 +98,7 @@ public sealed class LevelOneOrders : MonoBehaviour
         m_Hud.SetTokens(DesktopGameHud.TokenCapacity);
         RefreshObjectives();
         m_Ready = true;
-        m_Hud.dialogueDismissed += OnDialogueDismissed;
+        m_Hud.dialogueFinished += OnDialogueFinished;
         foreach (var order in m_Orders)
             foreach (var file in order.files)
                 if (m_ObservedFiles.Add(file))
@@ -214,7 +214,7 @@ public sealed class LevelOneOrders : MonoBehaviour
 
     void OnFileStorageStarted(DesktopFileItem changedFile)
     {
-        if (!m_Ready || m_Failed || isComplete)
+        if (!m_Ready || m_Failed || isComplete || m_DialogueState != DialogueState.None)
             return;
         foreach (var order in m_Orders)
             foreach (var file in order.files)
@@ -292,8 +292,7 @@ public sealed class LevelOneOrders : MonoBehaviour
     void PresentDialogue()
     {
         m_Hud.SetDialogueSubtitle(m_GreetingActive ? m_GreetingSubtitle : m_Orders[m_CurrentOrder].subtitle);
-        m_Hud.AllowDialogueDismissal();
-        m_DialogueState = DialogueState.AwaitingDismissal;
+        m_DialogueState = DialogueState.Playing;
     }
 
     void UpdateDialogue()
@@ -311,9 +310,9 @@ public sealed class LevelOneOrders : MonoBehaviour
         PresentDialogue();
     }
 
-    void OnDialogueDismissed()
+    void OnDialogueFinished()
     {
-        if (m_DialogueState != DialogueState.AwaitingDismissal)
+        if (m_DialogueState != DialogueState.Playing)
             return;
         m_DialogueState = DialogueState.None;
         if (!m_GreetingActive)
@@ -338,7 +337,7 @@ public sealed class LevelOneOrders : MonoBehaviour
     void OnDisable()
     {
         if (m_Hud != null)
-            m_Hud.dialogueDismissed -= OnDialogueDismissed;
+            m_Hud.dialogueFinished -= OnDialogueFinished;
         if (m_DialogueState != DialogueState.None && m_Hud != null)
             m_Hud.SetDialogueSubtitle(string.Empty);
         m_DialogueState = DialogueState.None;

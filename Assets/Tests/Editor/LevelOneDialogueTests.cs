@@ -100,28 +100,17 @@ public sealed class LevelOneDialogueTests
     }
 
     [UnityTest]
-    public IEnumerator SilentDialogueCaptionIsImmediatelyDismissibleWithoutAudio()
+    public IEnumerator SilentDialogueIsFramelessAndCannotBeClickedAway()
     {
         yield return BeginDialogue();
         Assert.That(m_Orders.GetComponents<AudioSource>(), Is.Empty, "Level 1 must not create voice audio sources.");
         var dialogueText = Caption.Find("Dialogue").GetComponent<Text>();
         Assert.That(dialogueText.text, Is.EqualTo("Silent order 0"));
-        Assert.That(Caption.GetComponent<Button>().interactable, Is.True,
-            "Silent subtitles must be dismissible as soon as they appear.");
-
-        // Half-Life: Alyx frameless floating styling: invisible raycast hitbox, no box/borders/brackets/divider.
-        var desktopBg = Caption.Find("Desktop").GetComponent<Image>();
-        Assert.That(desktopBg.raycastTarget, Is.True);
-        Assert.That(desktopBg.color.a, Is.EqualTo(0f).Within(0.001f),
-            "Alyx-style subtitles must not render a visible background box.");
-        for (var i = 0; i < desktopBg.transform.childCount; i++)
-            Assert.That(desktopBg.transform.GetChild(i).gameObject.activeSelf, Is.False,
-                "Legacy panel borders and corner brackets must stay inactive.");
-        var divider = Caption.Find("Hint Divider");
-        Assert.That(divider == null || !divider.gameObject.activeSelf, Is.True);
-        var footer = Caption.Find("Continue Footer");
-        Assert.That(footer == null || !footer.gameObject.activeSelf, Is.True,
-            "The blue footer bar is removed; continuation remains plain text.");
+        Assert.That(Caption.GetComponent<Button>(), Is.Null);
+        Assert.That(Caption.GetComponent<CanvasGroup>().blocksRaycasts, Is.False);
+        Assert.That(Caption.GetComponentsInChildren<Graphic>(), Is.EquivalentTo(new Graphic[] { dialogueText }),
+            "Only the caption should render, without a hitbox, panel or skip hint.");
+        Assert.That(dialogueText.raycastTarget, Is.False);
 
         var expectedYellow = (Color)StyleType.GetField("AlyxSubtitle").GetValue(null);
         Assert.That(dialogueText.color.r, Is.EqualTo(expectedYellow.r).Within(0.01f));
@@ -178,17 +167,16 @@ public sealed class LevelOneDialogueTests
         Assert.That(position.z, Is.EqualTo(0.7f).Within(0.01f));
         Assert.That(Caption.lossyScale.x / position.z, Is.EqualTo(0.001f / 1.2f).Within(0.00001f),
             "Moving subtitles nearer must not enlarge them across the player's view.");
-        Assert.That(Caption.Find("Continue Hint").GetComponent<Text>().text, Does.Contain("trigger"));
         ClickCaption();
-        Assert.That(Caption.gameObject.activeSelf, Is.False);
-        Assert.That(Index, Is.Zero, "Dismissing dialogue must not complete an unsorted order.");
         DesktopTestAccess.Invoke(HudType, "SetObjectives", m_Hud, "Updated objective text");
         yield return new WaitForSecondsRealtime(0.2f);
-        Assert.That(Caption.gameObject.activeSelf, Is.False);
+        Assert.That(Caption.gameObject.activeSelf, Is.True);
+        Assert.That(dialogueText.text, Is.EqualTo("Silent order 0"));
+        Assert.That(VisibleObjectives, Is.Zero);
     }
 
     [UnityTest]
-    public IEnumerator UnskippedDialogueAllowsSpeechAndReadingTimeThenFadesIntoTheNextLine()
+    public IEnumerator DialogueAllowsSpeechAndReadingTimeThenFadesIntoTheNextLine()
     {
         const string greeting = "Agent: Check the photos, then move them.";
         var settings = new SerializedObject(m_Orders);
@@ -204,7 +192,12 @@ public sealed class LevelOneDialogueTests
         {
             if (Time.unscaledTime - start < 4.3f)
                 Assert.That(opacity.alpha, Is.EqualTo(1f), "Six spoken words plus at least two seconds to read.");
-            fading |= opacity.alpha > 0f && opacity.alpha < 1f;
+            if (!fading && opacity.alpha > 0f && opacity.alpha < 1f)
+            {
+                fading = true;
+                ClickCaption();
+                Assert.That(text.text, Is.EqualTo(greeting), "Even a fading line cannot be skipped.");
+            }
             yield return null;
         }
         var greetingTime = Time.unscaledTime - start;
@@ -235,7 +228,7 @@ public sealed class LevelOneDialogueTests
     }
 
     [UnityTest]
-    public IEnumerator CloserSubtitleCanStillBeDismissedWithAControllerRay()
+    public IEnumerator ControllerTriggerCannotTargetOrSkipSubtitles()
     {
         yield return BeginDialogue();
         yield return null;
@@ -246,15 +239,15 @@ public sealed class LevelOneDialogueTests
         ray.uiPressInput.inputSourceMode = XRInputButtonReader.InputSourceMode.ManualValue;
         yield return null;
         yield return null;
-        Assert.That(ray.TryGetCurrentUIRaycastResult(out var hit), Is.True);
-        Assert.That(hit.gameObject.transform.IsChildOf(Caption), Is.True);
+        Assert.That(ray.TryGetCurrentUIRaycastResult(out var hit) && hit.gameObject.transform.IsChildOf(Caption), Is.False);
         ray.uiPressInput.manualPerformed = true;
         yield return null;
         yield return null;
         ray.uiPressInput.manualPerformed = false;
         yield return null;
         yield return null;
-        Assert.That(Caption.gameObject.activeSelf, Is.False);
+        Assert.That(Caption.gameObject.activeSelf, Is.True);
+        Assert.That(VisibleObjectives, Is.Zero);
     }
 
     [UnityTest]
@@ -269,11 +262,11 @@ public sealed class LevelOneDialogueTests
         }
         for (var index = 0; index < 2; index++)
         {
-            Assert.That(VisibleObjectives, Is.EqualTo(index), "Future objectives must stay hidden until dismissed.");
+            Assert.That(VisibleObjectives, Is.EqualTo(index), "Future objectives must stay hidden until their dialogue ends.");
             Assert.That(Index, Is.EqualTo(index));
             Assert.That(Caption.gameObject.activeSelf, Is.True);
             Assert.That(Caption.Find("Dialogue").GetComponent<Text>().text, Is.EqualTo($"Silent order {index}"));
-            ClickCaption();
+            yield return DesktopTestAccess.ElapseDialogue($"Silent order {index}");
             Assert.That(VisibleObjectives, Is.EqualTo(index + 1));
             var deadline = Time.unscaledTime + 2f;
             while (Index == index && Time.unscaledTime < deadline)
@@ -281,7 +274,7 @@ public sealed class LevelOneDialogueTests
             Assert.That(Index, Is.EqualTo(index + 1));
         }
         Assert.That(Caption.Find("Dialogue").GetComponent<Text>().text, Is.EqualTo("Silent order 2"));
-        ClickCaption();
+        yield return DesktopTestAccess.ElapseDialogue("Silent order 2");
         yield return null;
         Assert.That((bool)OrdersType.GetProperty("isComplete").GetValue(m_Orders), Is.False);
         Assert.That(Index, Is.EqualTo(2), "The last order still needs its file; final-action completion is tested in the scene flow.");
@@ -358,7 +351,7 @@ public sealed class LevelOneDialogueTests
     }
 
     [UnityTest]
-    public IEnumerator GreetingAppearsBeforeFirstOrderAndRequiresDismissal()
+    public IEnumerator GreetingAndOrderIgnoreClicksAndRevealOnlyAfterTheOrderFinishes()
     {
         var settings = new SerializedObject(m_Orders);
         settings.FindProperty("m_GreetingSubtitle").stringValue = "Hi Agent, Could you help me organize my computer?";
@@ -368,13 +361,15 @@ public sealed class LevelOneDialogueTests
         Assert.That(Caption.Find("Dialogue").GetComponent<Text>().text,
             Is.EqualTo("Hi Agent, Could you help me organize my computer?"));
         ClickCaption();
-        Assert.That(VisibleObjectives, Is.Zero, "Acknowledging the greeting must not reveal the first order.");
+        yield return DesktopTestAccess.ElapseDialogue("Hi Agent, Could you help me organize my computer?");
+        Assert.That(VisibleObjectives, Is.Zero, "Finishing the greeting must not reveal the first order.");
         Assert.That(Caption.gameObject.activeSelf, Is.True);
         Assert.That(Caption.Find("Dialogue").GetComponent<Text>().text, Is.EqualTo("Silent order 0"));
         ClickCaption();
+        yield return DesktopTestAccess.ElapseDialogue("Silent order 0");
         Assert.That(VisibleObjectives, Is.EqualTo(1));
         yield return null;
-        Assert.That(Index, Is.Zero, "Dismissing an order does not complete its task.");
+        Assert.That(Index, Is.Zero, "Finishing an order's dialogue does not complete its task.");
         Assert.That(Caption.gameObject.activeSelf, Is.False);
     }
 

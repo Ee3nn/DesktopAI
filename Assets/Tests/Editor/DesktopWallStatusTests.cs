@@ -55,16 +55,15 @@ public sealed class DesktopWallStatusTests
         Assert.That(panel.GetComponent<Canvas>().renderMode, Is.EqualTo(RenderMode.WorldSpace));
         Assert.That(panel.GetComponentsInChildren<Button>(), Is.Empty);
         Assert.That(panel.GetComponentsInChildren<Collider>(), Is.Empty);
-        var background = panel.Find("Background");
-        Assert.That(background.GetComponent<Image>(), Is.Null);
-        Assert.That(background.Find("Panel Border"), Is.Null);
+        Assert.That(panel.GetComponent<Image>(), Is.Null);
+        Assert.That(panel.Find("Background"), Is.Null);
         foreach (var graphic in panel.GetComponentsInChildren<Graphic>())
         {
             Assert.That(graphic.raycastTarget, Is.False);
             Assert.That(graphic.material.shader.name, Is.EqualTo("UI/NoZTest"));
         }
         Assert.That(panel.Find("Current Path").GetComponent<Text>().text, Is.EqualTo("DESKTOP"));
-        Assert.That(panel.Find("Token Ring/Percentage").GetComponent<Text>().text, Is.EqualTo("100%"));
+        AssertNoBudget(panel);
         var position = panel.position;
         var rotation = panel.rotation;
         Camera.main.transform.root.SetPositionAndRotation(new Vector3(1f, 0f, 1f), Quaternion.Euler(0f, 70f, 0f));
@@ -75,33 +74,70 @@ public sealed class DesktopWallStatusTests
         Assert.That(panel.IsChildOf(Camera.main.transform), Is.False);
     }
 
-    [UnityTest]
-    public IEnumerator RingUsesTenThousandTokenBudgetAndCorrectFillAtEveryLevel()
+    static void AssertNoBudget(Transform panel)
     {
-        var panel = Panel();
-        var ring = panel.Find("Token Ring/Fill").GetComponent<Image>();
-        var percentage = panel.Find("Token Ring/Percentage").GetComponent<Text>();
-        var count = panel.Find("Token Count").GetComponent<Text>();
-        foreach (var remaining in new[] { 10000, 7500, 5000, 2500, 0, -50, 20000 })
-        {
-            DesktopTestAccess.Invoke(HudType, "SetTokens", m_Hud, remaining);
-            yield return null;
-            var fraction = Mathf.Clamp01(remaining / 10000f);
-            Assert.That(ring.fillAmount, Is.EqualTo(fraction).Within(0.0001f));
-            Assert.That(panel.Find("Budget Track/Bar Fill").GetComponent<Image>().fillAmount, Is.EqualTo(fraction).Within(0.0001f));
-            Assert.That(percentage.text, Is.EqualTo(Mathf.RoundToInt(fraction * 100f) + "%"));
-            Assert.That(count.text, Is.EqualTo($"{Mathf.Clamp(remaining, 0, 10000):N0}  /  {10000:N0}"));
-            Assert.That(ring.type, Is.EqualTo(Image.Type.Filled));
-            Assert.That(ring.fillMethod, Is.EqualTo(Image.FillMethod.Radial360));
-            Assert.That(ring.rectTransform.rect.width, Is.EqualTo(ring.rectTransform.rect.height));
-            Assert.That(ring.color.a, Is.LessThan(1f));
-        }
+        foreach (var name in new[] { "Tokens Left", "Token Ring", "Token Count", "Budget Track", "Navigation Status" })
+            Assert.That(panel.Find(name), Is.Null, name);
+    }
+
+    IEnumerator RevealFirstOrder()
+    {
+        Camera.main.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>().transform.position += Vector3.right * 0.25f;
+        yield return DesktopTestAccess.ElapseDialogue("Hi Agent,", startsWith: true);
+        yield return DesktopTestAccess.ElapseDialogue("Move all the literature essays", startsWith: true);
+    }
+
+    static RectTransform AssertStage(Transform panel, string prefix)
+    {
+        var text = panel.Find("Objectives/Objective 0").GetComponent<Text>();
+        var arrow = (RectTransform)panel.Find("Objectives/Stage Arrow 0");
+        Assert.That(arrow, Is.Not.Null);
+        Assert.That(arrow.gameObject.activeInHierarchy, Is.True);
+        Canvas.ForceUpdateCanvases();
+        var lines = text.cachedTextGenerator.lines;
+        var line = lines[0];
+        foreach (var candidate in lines)
+            if (candidate.startCharIdx == text.text.IndexOf(prefix, StringComparison.Ordinal))
+                line = candidate;
+        Assert.That(line.startCharIdx, Is.GreaterThan(0), prefix);
+        var center = text.rectTransform.InverseTransformPoint(arrow.TransformPoint(arrow.rect.center));
+        Assert.That(center.x + arrow.rect.width * 0.5f, Is.LessThan(0f), "Keep the arrow left of the text.");
+        Assert.That(center.y, Is.EqualTo((line.topY - line.height * 0.5f) / text.pixelsPerUnit).Within(5f), prefix);
+        return arrow;
     }
 
     [UnityTest]
-    public IEnumerator RingAndPathRenderClearlyFromInsideTheRoom()
+    public IEnumerator ArrowSlidesHorizontallyAndChangesStageWhenEnteringAndLeavingTheRequestedRoom()
     {
+        yield return RevealFirstOrder();
         var panel = Panel();
+        AssertNoBudget(panel);
+        var arrow = AssertStage(panel, "Go to: Desktop/Schoolwork");
+        var left = arrow.anchoredPosition.x;
+        var right = left;
+        var y = arrow.anchoredPosition.y;
+        var until = Time.unscaledTime + 1.4f;
+        while (Time.unscaledTime < until)
+        {
+            yield return null;
+            left = Mathf.Min(left, arrow.anchoredPosition.x);
+            right = Mathf.Max(right, arrow.anchoredPosition.x);
+            Assert.That(arrow.anchoredPosition.y, Is.EqualTo(y).Within(0.1f));
+        }
+        Assert.That(right - left, Is.GreaterThan(12f), "The motion needs to be visible from across the room.");
+        yield return DesktopTestAccess.EnterSchoolwork(m_Navigator);
+        AssertStage(Panel(), "Do: Drop");
+        DesktopTestAccess.Invoke(NavigatorType, "Exit", m_Navigator);
+        yield return WaitForNavigation();
+        AssertStage(Panel(), "Go to: Desktop/Schoolwork");
+    }
+
+    [UnityTest]
+    public IEnumerator ObjectiveArrowAndPathRenderClearlyFromInsideTheRoom()
+    {
+        yield return RevealFirstOrder();
+        var panel = Panel();
+        var arrow = AssertStage(panel, "Go to: Desktop/Schoolwork");
         var graphics = panel.GetComponentsInChildren<Transform>();
         var layers = new int[graphics.Length];
         for (var i = 0; i < graphics.Length; i++)
@@ -123,35 +159,17 @@ public sealed class DesktopWallStatusTests
         var previous = RenderTexture.active;
         try
         {
-            var fullRingPixels = 0;
-            foreach (var tokens in new[] { 10000, 5000, 0 })
-            {
-                DesktopTestAccess.Invoke(HudType, "SetTokens", m_Hud, tokens);
-                yield return null;
-                Canvas.ForceUpdateCanvases();
-                camera.Render();
-                RenderTexture.active = target;
-                image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
-                image.Apply();
-                var ringPixels = CountPixels(camera, image,
-                    panel.Find("Token Ring").GetComponent<RectTransform>(),
-                    color => color.g > 0.5f && color.g > color.r + 0.15f);
-                if (tokens == 10000)
-                {
-                    fullRingPixels = ringPixels;
-                    Assert.That(fullRingPixels, Is.GreaterThan(150), "The ring must be visible from inside the room.");
-                }
-                else if (tokens == 5000)
-                    Assert.That(ringPixels / (float)fullRingPixels, Is.InRange(0.42f, 0.58f));
-                else
-                    Assert.That(ringPixels, Is.EqualTo(0), "An empty budget must have no cyan fill.");
-                Assert.That(CountPixels(camera, image, panel.Find("Token Count").GetComponent<RectTransform>(),
-                    color => Mathf.Max(color.r, color.g) > 0.75f), Is.GreaterThan(100), "Budget digits must be visible.");
-                foreach (var label in new[] { "Current Path", "Token Ring/Percentage" })
-                    Assert.That(CountPixels(camera, image, panel.Find(label).GetComponent<RectTransform>(),
-                        color => Mathf.Min(color.r, Mathf.Min(color.g, color.b)) > 0.7f),
-                        Is.GreaterThan(60), label + " must contain visible text, not just a populated Text component.");
-            }
+            Canvas.ForceUpdateCanvases();
+            camera.Render();
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            image.Apply();
+            Assert.That(CountPixels(camera, image, arrow, color => color.g > 0.6f && color.b > color.r + 0.2f),
+                Is.GreaterThan(15), "The stage arrow must be visible from inside the room.");
+            foreach (var label in new[] { "Current Path", "Objectives/Objective 0" })
+                Assert.That(CountPixels(camera, image, (RectTransform)panel.Find(label),
+                    color => Mathf.Min(color.r, Mathf.Min(color.g, color.b)) > 0.7f),
+                    Is.GreaterThan(60), label + " must contain visible text.");
         }
         finally
         {
@@ -228,7 +246,7 @@ public sealed class DesktopWallStatusTests
         Assert.That(panel.GetComponent<Canvas>().enabled, Is.True);
         Assert.That(panel.Find("Objectives Title").gameObject.activeInHierarchy, Is.False);
         Assert.That(panel.Find("Current Path").GetComponent<Text>().text, Is.EqualTo("DESKTOP"));
-        Assert.That(panel.Find("Token Ring/Percentage").GetComponent<Text>().text, Is.EqualTo("100%"));
+        AssertNoBudget(panel);
     }
 
     [UnityTest]
@@ -278,12 +296,13 @@ public sealed class DesktopWallStatusTests
     }
 
     [UnityTest]
-    public IEnumerator BothMainScenesAndNestedRoomsShowSharedBudgetAndCurrentPath()
+    public IEnumerator BothMainScenesAndNestedRoomsShowCurrentPathWithoutBudget()
     {
         yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/MainFunctions.unity",
             new LoadSceneParameters(LoadSceneMode.Single));
         yield return null;
         Assert.That(Panel().Find("Current Path").GetComponent<Text>().text, Is.EqualTo("DESKTOP"));
+        AssertNoBudget(Panel());
         yield return SceneManager.LoadSceneAsync("Assets/Scenes/level one.unity", LoadSceneMode.Single);
         yield return null;
         m_Hud = (Component)Object.FindFirstObjectByType(HudType);
@@ -323,7 +342,8 @@ public sealed class DesktopWallStatusTests
         var path = (string)NavigatorType.GetProperty("currentPath").GetValue(m_Navigator);
         Assert.That(panel.Find("Current Path").GetComponent<Text>().text,
             Is.EqualTo(path.ToUpperInvariant().Replace("/", "  /  ")));
-        Assert.That(panel.Find("Token Ring/Fill").GetComponent<Image>().fillAmount, Is.EqualTo(0.375f).Within(0.0001f));
+        AssertNoBudget(panel);
+        Assert.That(HudType.GetProperty("tokens").GetValue(m_Hud), Is.EqualTo(3750));
         Assert.That(panel.gameObject.activeInHierarchy, Is.True);
     }
 

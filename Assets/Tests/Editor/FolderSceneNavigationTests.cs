@@ -845,20 +845,25 @@ public sealed class FolderSceneNavigationTests
         ray.handedness = InteractorHandedness.Left;
 
         // Order 0: Mom asks to restore Screenshot 2026-12-1 221603.png from Trash Bin onto Desktop.
-        var subtitle = Camera.main.transform.Find("Dialogue Subtitles Canvas").GetComponent<Button>();
-        Assert.That(subtitle.gameObject.activeSelf, Is.True);
-        Assert.That(subtitle.transform.Find("Dialogue").GetComponent<Text>().text, Does.StartWith("Mom:"));
+        Assert.That(caption.activeSelf, Is.True);
+        Assert.That(caption.GetComponent<CanvasGroup>().blocksRaycasts, Is.False);
+        Assert.That(caption.GetComponentsInChildren<Text>().Length, Is.EqualTo(1), "No saved skip prompt may appear.");
+        foreach (var button in caption.GetComponentsInChildren<Button>())
+            Assert.That(button.isActiveAndEnabled, Is.False);
         Assert.That(entries.Count, Is.EqualTo(0));
-        Assert.That(subtitle.interactable, Is.True);
-        subtitle.onClick.Invoke();
-        yield return null;
+        yield return DesktopTestAccess.ElapseDialogue("Mom:", startsWith: true);
         var visor = (Component)hud.GetType().GetProperty("visor").GetValue(hud);
         Transform Target() => (Transform)visor.GetType().GetProperty("resolvedWaypointTarget").GetValue(visor);
         Assert.That(Target(), Is.SameAs(bin.transform));
+        var wall = Find(Type.GetType("DesktopWallStatus, Assembly-CSharp", true)).transform.Find("Boundary West/Wall Status Canvas");
+        var arrow = (RectTransform)wall.Find("Objectives/Stage Arrow 0");
+        var travelY = arrow.anchoredPosition.y;
 
         // Decoy: restoring the other screenshot must NOT satisfy Order 0.
         DesktopTestAccess.Invoke(ControllerType, "OpenBin", m_Controller, bin, true);
         yield return null;
+        Assert.That(wall.Find("Current Path").GetComponent<Text>().text, Is.EqualTo("DESKTOP  /  TRASH BIN"));
+        Assert.That(arrow.anchoredPosition.y, Is.LessThan(travelY - 25f), "The wall should now point to Do:.");
         var targetShot = Find(FileType, "Screenshot 2026-12-1 221603.png");
         Assert.That(Target(), Is.Null, "The player must identify the right screenshot in the Trash Bin.");
         var decoyShot = Find(FileType, "Screenshot 2026-12-4 083435.png");
@@ -879,11 +884,7 @@ public sealed class FolderSceneNavigationTests
         Assert.That(entries[0].GetType().GetField("completed").GetValue(entries[0]), Is.True);
 
         // Order 1: Dad asks to bring launcher.exe from Minecraft onto Desktop.
-        subtitle = Camera.main.transform.Find("Dialogue Subtitles Canvas").GetComponent<Button>();
-        Assert.That(subtitle.gameObject.activeSelf, Is.True);
-        Assert.That(subtitle.transform.Find("Dialogue").GetComponent<Text>().text, Does.StartWith("Dad:"));
-        subtitle.onClick.Invoke();
-        yield return null;
+        yield return DesktopTestAccess.ElapseDialogue("Dad:", startsWith: true);
         foreach (var name in new[] { "This Computer", "D:", "Microsoft Games", "Minecraft" })
         {
             Open(Find(FolderType, name));
@@ -909,11 +910,7 @@ public sealed class FolderSceneNavigationTests
         Assert.That(entries[1].GetType().GetField("completed").GetValue(entries[1]), Is.True);
 
         // Order 2: Mom asks to bring Jason.txt from Wechat/.../November/25th onto Desktop.
-        subtitle = Camera.main.transform.Find("Dialogue Subtitles Canvas").GetComponent<Button>();
-        Assert.That(subtitle.gameObject.activeSelf, Is.True);
-        Assert.That(subtitle.transform.Find("Dialogue").GetComponent<Text>().text, Does.StartWith("Mom:"));
-        subtitle.onClick.Invoke();
-        yield return null;
+        yield return DesktopTestAccess.ElapseDialogue("Mom:", startsWith: true);
         foreach (var name in new[] { "This Computer", "C:", "Program Files", "Wechat", "userdata", "chat-history", "November", "25th" })
         {
             Open(Find(FolderType, name));

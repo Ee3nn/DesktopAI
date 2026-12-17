@@ -35,7 +35,7 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
     readonly HashSet<DesktopFileItem> m_ObservedFiles = new();
     int m_Index;
     int m_RevealedOrders;
-    bool m_WaitingForDismissal;
+    bool m_DialoguePlaying;
     bool m_Ready;
     bool m_Failed;
     bool m_Retrying;
@@ -79,7 +79,7 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
         m_OpeningDelay = new FirstOrderDelay(m_PlayerHead.position, m_FirstOrderDelay);
         m_Budget = new DesktopTokenBudget(TimeLimitSeconds, m_PlayerHead.position);
         m_Hud.SetTokens(DesktopGameHud.TokenCapacity);
-        m_Hud.dialogueDismissed += OnDismissed;
+        m_Hud.dialogueFinished += OnDialogueFinished;
         foreach (var order in m_Orders)
             if (m_ObservedFiles.Add(order.target))
                 order.target.storageStarted += OnFileStorageStarted;
@@ -103,10 +103,8 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
     void PresentOrder()
     {
         m_Ready = false;
-        m_WaitingForDismissal = true;
-        var order = m_Orders[m_Index];
-        m_Hud.SetDialogueSubtitle(order.dialogue);
-        m_Hud.AllowDialogueDismissal();
+        m_DialoguePlaying = true;
+        m_Hud.SetDialogueSubtitle(m_Orders[m_Index].dialogue);
     }
 
     void Update()
@@ -122,7 +120,7 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
         if (m_Navigator == null)
             m_Navigator = GetComponent<FolderSceneNavigator>();
 
-        var paused = m_OpeningDelay != null || m_WaitingForDismissal ||
+        var paused = m_OpeningDelay != null || m_DialoguePlaying ||
             (m_Navigator != null && m_Navigator.isTransitioning);
         var depleted = m_Budget.Tick(m_PlayerHead.position, Time.unscaledDeltaTime, paused);
         m_Hud.SetTokens(m_Budget.tokensRemaining);
@@ -164,11 +162,11 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
             CompleteLevel();
     }
 
-    void OnDismissed()
+    void OnDialogueFinished()
     {
-        if (!m_WaitingForDismissal || m_Failed || isComplete)
+        if (!m_DialoguePlaying || m_Failed || isComplete)
             return;
-        m_WaitingForDismissal = false;
+        m_DialoguePlaying = false;
         m_Ready = true;
         m_RevealedOrders = Mathf.Max(m_RevealedOrders, m_Index + 1);
         RefreshObjectives();
@@ -190,7 +188,7 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
     void CompleteLevel()
     {
         m_Ready = false;
-        m_WaitingForDismissal = false;
+        m_DialoguePlaying = false;
         m_Index = m_Orders.Length;
         m_RevealedOrders = m_Orders.Length;
         RefreshObjectives();
@@ -201,7 +199,7 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
     {
         m_Failed = true;
         m_Ready = false;
-        m_WaitingForDismissal = false;
+        m_DialoguePlaying = false;
         m_Hud.SetDialogueSubtitle(string.Empty);
         m_Hud.ShowRetryMessage("Time's up! Complete all Level Two tasks before your tokens run out.", RetryLevel);
     }
@@ -262,10 +260,10 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
     void OnDisable()
     {
         if (m_Hud != null)
-            m_Hud.dialogueDismissed -= OnDismissed;
-        if (m_WaitingForDismissal && m_Hud != null)
+            m_Hud.dialogueFinished -= OnDialogueFinished;
+        if (m_DialoguePlaying && m_Hud != null)
             m_Hud.SetDialogueSubtitle(string.Empty);
-        m_WaitingForDismissal = false;
+        m_DialoguePlaying = false;
         foreach (var file in m_ObservedFiles)
             if (file != null)
                 file.storageStarted -= OnFileStorageStarted;

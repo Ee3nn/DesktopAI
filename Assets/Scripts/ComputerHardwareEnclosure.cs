@@ -1323,7 +1323,7 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         b.AddBox(SubHeatsinkBlack, w.Point(0f, rackH + 0.14f, 0.32f), new Vector3(w.width - 1.1f, 0.38f, 0.62f), rot, 0.4f);
         b.AddBox(SubHeatsinkBlack, w.Point(0f, 0.20f, 0.32f), new Vector3(w.width - 1.1f, 0.38f, 0.62f), rot, 0.4f);
 
-        // The console backs the live token budget, orders and path on DesktopWallStatus.
+        // The console backs the objectives and current path on DesktopWallStatus.
         var recessW = (centerHalfW * 2f) - postW;
         var recessBot = 1.12f * s;
         var recessTop = 4.78f * s;

@@ -137,19 +137,14 @@ public sealed class DesktopUpgradeTests
     {
         var panel = Find(StatusType).transform.Find("Boundary West/Wall Status Canvas");
         Assert.That(panel.Find("Objectives").GetComponentsInChildren<Text>(), Is.Empty,
-            "The wall must not fall back to the serialized instruction before dialogue is acknowledged.");
+            "The wall must not fall back to the serialized instruction before dialogue finishes.");
         Assert.That(panel.Find("Objectives Title").gameObject.activeSelf, Is.False);
         StartLevel();
         var deadline = Time.unscaledTime + 25f;
         while (panel.Find("Objectives").GetComponentsInChildren<Text>().Length == 0 && Time.unscaledTime < deadline)
-        {
-            var subtitle = Camera.main.transform.Find("Dialogue Subtitles Canvas").GetComponent<Button>();
-            if (subtitle.gameObject.activeInHierarchy && subtitle.interactable)
-                subtitle.onClick.Invoke();
             yield return null;
-        }
         Assert.That(panel.Find("Objectives").GetComponentsInChildren<Text>().Length, Is.EqualTo(1),
-            "The first instruction should appear after its subtitle is dismissed.");
+            "The first instruction should appear automatically after its subtitle fades.");
         var first = panel.Find("Objectives/Objective 0").GetComponent<Text>();
         var original = first.text.Split('\n')[0];
         Assert.That(panel.Find("Objectives").GetComponentsInChildren<Text>().Length, Is.EqualTo(1));
@@ -164,8 +159,10 @@ public sealed class DesktopUpgradeTests
         Assert.That(first.color.a, Is.InRange(0.3f, 0.5f));
         Assert.That(first.transform.childCount, Is.EqualTo(1));
         Assert.That(first.transform.Find("Strike").gameObject.activeSelf, Is.True);
+        Assert.That(panel.Find("Objectives/Stage Arrow 0").gameObject.activeSelf, Is.False,
+            "A completed objective must not keep a stage arrow.");
         Assert.That(panel.Find("Objectives").GetComponentsInChildren<Text>().Length, Is.EqualTo(1),
-            "Completed objectives remain, but the next instruction still needs acknowledgement.");
+            "Completed objectives remain while the next instruction plays.");
         var path = panel.Find("Current Path").GetComponent<Text>();
         Assert.That(path.alignment, Is.EqualTo(TextAnchor.LowerRight));
         Assert.That(path.rectTransform.anchorMin, Is.EqualTo(new Vector2(1f, 0f)));

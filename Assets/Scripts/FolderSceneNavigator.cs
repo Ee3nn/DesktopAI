@@ -46,7 +46,6 @@ public sealed class FolderSceneNavigator : MonoBehaviour
     internal FolderDropTarget currentRoomFolder => m_Path.Count == 0 ? null : CurrentRoom.folder;
     internal string currentRoomPath => PathAtDepth(m_Path.Count);
     public bool isChoosingReturn => m_ReturnPicker != null && m_ReturnPicker.gameObject.activeSelf;
-    public string navigationMessage { get; private set; }
     public string currentPath
     {
         get
@@ -54,6 +53,8 @@ public sealed class FolderSceneNavigator : MonoBehaviour
             var path = currentRoomPath;
             if (m_Desktop != null && m_Desktop.openFolder != null)
                 path += "/" + m_Desktop.openFolder.folderName;
+            else if (m_Desktop != null && m_Desktop.openBin != null)
+                path += "/Trash Bin";
             return path;
         }
     }
@@ -365,20 +366,17 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         {
             if (!HasPendingStorage())
             {
-                navigationMessage = string.Empty;
                 if (fade.covered)
                     break;
                 yield return fade.Cover();
                 // A file released during the fade may just have started its suction animation.
                 continue;
             }
-            navigationMessage = "Finishing file animation...";
             if (Time.unscaledTime >= deadline)
             {
                 Debug.LogError("Folder transition timed out waiting for file storage. Finish the animation and try again.", this);
                 yield return fade.Reveal();
                 m_Transitioning = false;
-                navigationMessage = string.Empty;
                 yield break;
             }
             yield return null;

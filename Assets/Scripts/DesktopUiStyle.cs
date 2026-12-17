@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public static class DesktopUiStyle
@@ -28,16 +29,12 @@ public static class DesktopUiStyle
     public static readonly Color StatusTile = new(0.025f, 0.18f, 0.26f, 0.3f);
     public static readonly Color StatusTileActive = new(0.035f, 0.36f, 0.49f, 0.65f);
     public static readonly Color AlyxSubtitle = new(1f, 0.90f, 0.60f, 1f);
-    public static readonly Color AlyxSubtitleHint = new(0.73f, 0.92f, 1f, 0.92f);
-    public static readonly Color AlyxSubtitleHintDim = new(0.82f, 0.82f, 0.78f, 0.50f);
     public static readonly Color AlyxSubtitleShadow = new(0.02f, 0.02f, 0.03f, 0.90f);
 
     static Sprite s_RoundedSprite;
     static Texture2D s_RoundedTexture;
     static Sprite s_RoundedBorderSprite;
     static Texture2D s_RoundedBorderTexture;
-    static Sprite s_RingSprite;
-    static Texture2D s_RingTexture;
     static Sprite s_DiamondSprite;
     static Texture2D s_DiamondTexture;
     static Sprite s_SolidWhiteSprite;
@@ -347,13 +344,16 @@ public static class DesktopUiStyle
             else
                 Object.DestroyImmediate(header.gameObject);
         }
-        foreach (var raycaster in canvas.GetComponents<GraphicRaycaster>())
+        foreach (var raycaster in canvas.GetComponents<BaseRaycaster>())
             raycaster.enabled = false;
-        var background = Rect(canvas.transform, "Desktop", Vector2.one * 0.5f,
-            Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
-        DesktopWindow.Stretch(background, Vector2.zero, Vector2.zero);
-        InvisibleSurface(background);
-        background.SetAsFirstSibling();
+        if (canvas.TryGetComponent<Button>(out var button))
+        {
+            button.interactable = false;
+            button.enabled = false;
+        }
+        var background = canvas.transform.Find("Desktop");
+        if (background != null)
+            background.gameObject.SetActive(false);
         var text = DesktopWindow.Label(Rect(canvas.transform, labelName, Vector2.one * 0.5f,
             Vector2.one * 0.5f, Vector2.zero, Vector2.zero), fontSize);
         DesktopWindow.Stretch(text.rectTransform, new Vector2(16f, 12f), new Vector2(16f, 12f));
@@ -553,52 +553,6 @@ public static class DesktopUiStyle
         }
     }
 
-    public static Image Ring(RectTransform rect, Color color)
-    {
-        if (!rect.TryGetComponent<Image>(out var image))
-            image = rect.gameObject.AddComponent<Image>();
-        image.sprite = RingSprite;
-        image.type = Image.Type.Simple;
-        image.color = color;
-        image.raycastTarget = false;
-        return image;
-    }
-
-    static Sprite RingSprite
-    {
-        get
-        {
-            if (s_RingSprite != null)
-                return s_RingSprite;
-
-            const int size = 128;
-            s_RingTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "Desktop Percentage Ring",
-                hideFlags = HideFlags.HideAndDontSave,
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-            var pixels = new Color[size * size];
-            for (var y = 0; y < size; y++)
-            {
-                for (var x = 0; x < size; x++)
-                {
-                    var distance = new Vector2(x + 0.5f - size * 0.5f, y + 0.5f - size * 0.5f).magnitude;
-                    var alpha = Mathf.Clamp01(63f - distance) * Mathf.Clamp01(distance - 54f);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-                }
-            }
-            s_RingTexture.SetPixels(pixels);
-            s_RingTexture.Apply(false, true);
-            s_RingSprite = Sprite.Create(s_RingTexture, new Rect(0, 0, size, size),
-                Vector2.one * 0.5f, 100f, 0, SpriteMeshType.FullRect);
-            s_RingSprite.hideFlags = HideFlags.HideAndDontSave;
-            RegisterResourceCleanup();
-            return s_RingSprite;
-        }
-    }
-
     static Sprite RoundedBorderSprite
     {
         get
@@ -673,10 +627,6 @@ public static class DesktopUiStyle
             Object.DestroyImmediate(s_RoundedBorderSprite);
         if (s_RoundedBorderTexture != null)
             Object.DestroyImmediate(s_RoundedBorderTexture);
-        if (s_RingSprite != null)
-            Object.DestroyImmediate(s_RingSprite);
-        if (s_RingTexture != null)
-            Object.DestroyImmediate(s_RingTexture);
         if (s_DiamondSprite != null)
             Object.DestroyImmediate(s_DiamondSprite);
         if (s_DiamondTexture != null)
@@ -689,8 +639,6 @@ public static class DesktopUiStyle
         s_RoundedTexture = null;
         s_RoundedBorderSprite = null;
         s_RoundedBorderTexture = null;
-        s_RingSprite = null;
-        s_RingTexture = null;
         s_DiamondSprite = null;
         s_DiamondTexture = null;
         s_SolidWhiteSprite = null;

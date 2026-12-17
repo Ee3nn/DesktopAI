@@ -268,18 +268,9 @@ public sealed class DesktopWaypoint : MonoBehaviour
     static string NavigationPath(string directions, DesktopFileItem held)
     {
         // For multi-file orders, use the action only to select the held file's route.
-        string destination = null;
-        foreach (var line in directions.Split('\n'))
-        {
-            if (line.StartsWith("Go to:", IgnoreCase))
-            {
-                destination = line.Substring(6).Trim();
-                if (held == null && destination.Length > 0)
-                    return destination;
-            }
-            else if (held != null && destination != null && line.StartsWith("Do:", IgnoreCase) && Mentions(line, held))
-                return destination;
-        }
+        foreach (var step in DesktopOrderRules.Steps(directions))
+            if (held == null || (step.action != null && Mentions(step.action, held)))
+                return step.path;
         return null;
     }
 

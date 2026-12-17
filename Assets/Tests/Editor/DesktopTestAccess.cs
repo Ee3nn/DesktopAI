@@ -1,6 +1,9 @@
 using System;
+using System.Collections;
 using System.Reflection;
+using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UI;
 
 // Test assemblies cannot reference Unity's predefined Assembly-CSharp assembly.
 // These adapters keep the production assembly layout unchanged.
@@ -50,18 +53,43 @@ sealed class DesktopTestFolder
 
 static class DesktopTestAccess
 {
-    public static System.Collections.IEnumerator EnterSchoolwork(Component navigator)
+    public static IEnumerator ElapseDialogue(string expected, bool startsWith = false)
+    {
+        var label = Camera.main.transform.Find("Dialogue Subtitles Canvas/Dialogue").GetComponent<Text>();
+        var deadline = Time.unscaledTime + 12f;
+        while (!label.isActiveAndEnabled && Time.unscaledTime < deadline)
+            yield return null;
+        Assert.That(label.isActiveAndEnabled, Is.True, expected);
+        var line = label.text;
+        if (startsWith)
+            Assert.That(line, Does.StartWith(expected));
+        else
+            Assert.That(line, Is.EqualTo(expected));
+
+        // Shorten only the reading wait in long playthroughs. The HUD still runs its fade and advances the queue.
+        var type = Type.GetType("DesktopGameHud, Assembly-CSharp", true);
+        var hud = UnityEngine.Object.FindFirstObjectByType(type);
+        var fadeAt = type.GetField("m_FadeAt", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That((float)fadeAt.GetValue(hud), Is.LessThan(float.PositiveInfinity), "Dialogue must be timed.");
+        fadeAt.SetValue(hud, Time.unscaledTime);
+        deadline = Time.unscaledTime + 3f;
+        while (label.isActiveAndEnabled && label.text == line && Time.unscaledTime < deadline)
+            yield return null;
+        Assert.That(label.isActiveAndEnabled && label.text == line, Is.False, "Dialogue did not advance: " + line);
+        yield return null;
+    }
+
+    public static IEnumerator EnterSchoolwork(Component navigator)
     {
         var type = Type.GetType("FolderDropTarget, Assembly-CSharp", true);
         var school = Array.Find(UnityEngine.Object.FindObjectsByType(type, FindObjectsSortMode.None),
             item => item.name == "Schoolwork");
-        NUnit.Framework.Assert.That(school, NUnit.Framework.Is.Not.Null);
+        Assert.That(school, Is.Not.Null);
         Invoke(navigator.GetType(), "Enter", navigator, school);
         var deadline = Time.unscaledTime + 8f;
         while ((bool)navigator.GetType().GetProperty("isTransitioning").GetValue(navigator) && Time.unscaledTime < deadline)
             yield return null;
-        NUnit.Framework.Assert.That(navigator.GetType().GetProperty("currentPath").GetValue(navigator),
-            NUnit.Framework.Is.EqualTo("Desktop/Schoolwork"));
+        Assert.That(navigator.GetType().GetProperty("currentPath").GetValue(navigator), Is.EqualTo("Desktop/Schoolwork"));
     }
 
     public static object Invoke(Type type, string name, object target, params object[] arguments)

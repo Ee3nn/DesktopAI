@@ -40,7 +40,7 @@ public sealed class DesktopWallStatusTests
     }
 
     [UnityTest]
-    public IEnumerator DisplayIsTranslucentFixedOnLeftWallAndAboveEyeLevel()
+    public IEnumerator DisplayIsFramelessFixedOnLeftWallAndAboveEyeLevel()
     {
         var panel = Panel();
         var floor = panel.parent.parent;
@@ -55,8 +55,9 @@ public sealed class DesktopWallStatusTests
         Assert.That(panel.GetComponent<Canvas>().renderMode, Is.EqualTo(RenderMode.WorldSpace));
         Assert.That(panel.GetComponentsInChildren<Button>(), Is.Empty);
         Assert.That(panel.GetComponentsInChildren<Collider>(), Is.Empty);
-        var background = panel.Find("Background").GetComponent<Image>();
-        Assert.That(background.color.a, Is.InRange(0.3f, 0.6f));
+        var background = panel.Find("Background");
+        Assert.That(background.GetComponent<Image>(), Is.Null);
+        Assert.That(background.Find("Panel Border"), Is.Null);
         foreach (var graphic in panel.GetComponentsInChildren<Graphic>())
         {
             Assert.That(graphic.raycastTarget, Is.False);

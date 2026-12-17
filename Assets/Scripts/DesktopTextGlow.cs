@@ -78,7 +78,12 @@ public sealed class DesktopTextGlow : BaseMeshEffect
 
         vh.Clear();
 
-        if (quadCount <= 550)
+        // One soft ring is enough for small body copy and frequently changing readouts.
+        if (m_Intensity <= 0.09f && quadCount <= 1600)
+        {
+            EmitRing(vh, MidRing, baseRadius * 0.72f, 0.35f * m_Intensity, 0.1f);
+        }
+        else if (quadCount <= 550)
         {
             EmitRing(vh, OuterRing, baseRadius * 1.00f, 0.095f * m_Intensity, 0.00f);
             EmitRing(vh, MidRing, baseRadius * 0.54f, 0.180f * m_Intensity, 0.28f);

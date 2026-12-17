@@ -22,6 +22,7 @@ public sealed class FolderDesktopIcon : MonoBehaviour, IInitializePotentialDragH
     FolderDesktopController m_Controller;
     bool m_Hovered;
     bool m_Pressed;
+    bool m_TutorialHighlight;
     Vector2 m_PressPosition;
     bool m_MovedSincePress;
 
@@ -133,6 +134,12 @@ public sealed class FolderDesktopIcon : MonoBehaviour, IInitializePotentialDragH
             m_Controller?.InspectFile(m_File);
     }
 
+    internal void SetTutorialHighlight(bool highlighted)
+    {
+        m_TutorialHighlight = highlighted;
+        UpdateHighlight();
+    }
+
     void UpdateHighlight()
     {
         if (TryGetComponent<Image>(out var image))
@@ -140,8 +147,9 @@ public sealed class FolderDesktopIcon : MonoBehaviour, IInitializePotentialDragH
             var active = m_Dragging || m_Pressed;
             image.color = active ? DesktopUiStyle.StatusTileActive : DesktopUiStyle.StatusTile;
             DesktopUiStyle.Frame(image.rectTransform,
-                active ? DesktopUiStyle.ActiveBorder : m_Hovered ? DesktopUiStyle.HoverBorder : Color.clear,
-                active ? 4f : 2f);
+                m_TutorialHighlight ? DesktopUiStyle.GuideAmber :
+                    active ? DesktopUiStyle.ActiveBorder : m_Hovered ? DesktopUiStyle.HoverBorder : Color.clear,
+                active || m_TutorialHighlight ? 4f : 2f);
         }
     }
 

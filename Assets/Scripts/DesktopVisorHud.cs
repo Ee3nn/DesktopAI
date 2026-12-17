@@ -69,7 +69,8 @@ public sealed class DesktopVisorHud : MonoBehaviour
         {
             if (m_Waypoint == null)
                 m_Waypoint = DesktopWaypoint.Create(m_Hud);
-            m_Waypoint.enabled = !dialogueVisible && !m_Hud.hasActionMessage && !LevelCompletionFlow.gameplayLocked;
+            m_Waypoint.enabled = (!dialogueVisible || m_Hud.hasTutorialWaypoint) &&
+                !m_Hud.hasActionMessage && !LevelCompletionFlow.gameplayLocked;
         }
 
         EnsureCanvas(camera);
@@ -131,16 +132,15 @@ public sealed class DesktopVisorHud : MonoBehaviour
         m_Canvas.sortingOrder = 190;
 
         var panel = DesktopUiStyle.Rect(m_Root, "Tokens Panel", center, center, Vector2.zero, m_Root.sizeDelta);
-        DesktopUiStyle.Card(panel, DesktopUiStyle.HoloGlass);
         var left = new Vector2(0f, 0.5f);
         var right = new Vector2(1f, 0.5f);
         m_TokenCountText = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(panel, "Count", left, left,
-            new Vector2(16f, 11f), new Vector2(104f, 48f)), 36, Color.white, TextAnchor.MiddleLeft, false);
+            new Vector2(16f, 11f), new Vector2(104f, 48f)), 36, Color.white);
         var title = DesktopUiStyle.TelemetryLabel(DesktopUiStyle.Rect(panel, "Title", left, left,
-            new Vector2(124f, 9f), new Vector2(88f, 36f)), 22, DesktopUiStyle.HoloDim, TextAnchor.MiddleLeft, false);
+            new Vector2(124f, 9f), new Vector2(88f, 36f)), 22, DesktopUiStyle.HoloDim);
         title.text = "TOKENS";
         m_TokenPercentText = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(panel, "Percentage", right, right,
-            new Vector2(-16f, 10f), new Vector2(84f, 44f)), 30, DesktopUiStyle.HoloCyan, TextAnchor.MiddleRight, false);
+            new Vector2(-16f, 10f), new Vector2(84f, 44f)), 30, DesktopUiStyle.HoloCyan, TextAnchor.MiddleRight);
 
         var track = DesktopUiStyle.Rect(panel, "Bar Track", center, center,
             new Vector2(0f, -19f), new Vector2(TokenBarWidth, 10f));

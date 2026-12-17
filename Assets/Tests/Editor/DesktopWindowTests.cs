@@ -130,8 +130,9 @@ public sealed class DesktopWindowTests
         {
             Assert.That(window.transform.IsChildOf(camera.transform.root), Is.False);
             var bg = window.transform.Find("Desktop").GetComponent<Image>();
-            Assert.That(bg.color.a, Is.EqualTo(0.45f).Within(0.01f), window.name);
-            Assert.That(bg.transform.Find("Panel Border"), Is.Not.Null, window.name);
+            Assert.That(bg.color.a, Is.Zero, window.name);
+            Assert.That(bg.raycastTarget, Is.True, "The invisible surface must still catch controller input.");
+            Assert.That(bg.GetComponentsInChildren<Graphic>(), Has.Length.EqualTo(1), window.name);
             foreach (var text in window.GetComponentsInChildren<Text>())
                 Assert.That(text.color.r, Is.GreaterThan(0.9f), text.name);
         }

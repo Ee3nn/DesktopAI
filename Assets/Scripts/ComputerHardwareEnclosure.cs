@@ -415,11 +415,11 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
         m_SavedFogDensity = RenderSettings.fogDensity;
         m_SavedReflectionIntensity = RenderSettings.reflectionIntensity;
 
-        // A low, cool fill keeps the backs of the fans readable without flooding the play space.
+        // Soft case light and floor bounce reach the upright icons even when they face away from the key.
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.14f, 0.20f, 0.26f);
-        RenderSettings.ambientEquatorColor = new Color(0.085f, 0.13f, 0.17f);
-        RenderSettings.ambientGroundColor = new Color(0.05f, 0.074f, 0.10f);
+        RenderSettings.ambientSkyColor = new Color(0.32f, 0.36f, 0.42f);
+        RenderSettings.ambientEquatorColor = new Color(0.34f, 0.37f, 0.405f);
+        RenderSettings.ambientGroundColor = new Color(0.20f, 0.22f, 0.26f);
         RenderSettings.reflectionIntensity = 0.09f;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;

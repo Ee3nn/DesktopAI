@@ -24,9 +24,28 @@ public sealed class DesktopWallStatus : MonoBehaviour
     string m_DisplayedPath;
     bool m_ReportedMissingHud;
     RectTransform m_Objectives;
+    Text m_CompletedOrder;
+    float m_OrderFadeAt;
     readonly List<(Text label, Image index)> m_ObjectiveLabels = new();
     int m_DisplayedObjectiveVersion = -1;
     string m_DisplayedObjectives;
+
+    internal RectTransform display => m_Panel;
+
+    internal void ShowCompletedOrder(string prompt)
+    {
+        if (m_CompletedOrder == null)
+        {
+            var rect = DesktopUiStyle.Rect(m_Objectives, "Completed Tutorial Order", Vector2.up, Vector2.up,
+                Vector2.zero, new Vector2(Width - 388f, 0f));
+            m_CompletedOrder = DesktopWindow.Label(rect, 26, TextAnchor.UpperLeft);
+            m_CompletedOrder.material = m_TokenCount.material;
+        }
+        m_CompletedOrder.text = "DONE   /   " + prompt;
+        m_CompletedOrder.gameObject.SetActive(true);
+        m_CompletedOrder.rectTransform.sizeDelta = new Vector2(Width - 388f, m_CompletedOrder.preferredHeight + 6f);
+        m_OrderFadeAt = Time.unscaledTime + DesktopGameHud.CaptionHold;
+    }
 
     void OnEnable()
     {
@@ -63,6 +82,14 @@ public sealed class DesktopWallStatus : MonoBehaviour
         }
         if (m_DisplayedObjectiveVersion != m_Hud.objectiveVersion || m_DisplayedObjectives != m_Hud.objectives)
             RefreshObjectives();
+        if (m_CompletedOrder != null && m_CompletedOrder.gameObject.activeSelf)
+        {
+            var color = DesktopUiStyle.HoloDim;
+            color.a = 0.62f * DesktopGameHud.CaptionOpacity(m_OrderFadeAt);
+            m_CompletedOrder.color = color;
+            if (color.a <= 0f)
+                m_CompletedOrder.gameObject.SetActive(false);
+        }
         if (m_DisplayedTokens != m_Hud.tokens)
         {
             m_DisplayedTokens = m_Hud.tokens;
@@ -111,7 +138,7 @@ public sealed class DesktopWallStatus : MonoBehaviour
             var (text, marker) = m_ObjectiveLabels[i];
             var completed = entries.Count > 0 && entries[i].completed;
             text.gameObject.SetActive(true);
-            text.fontSize = completed ? 26 : 32;
+            text.fontSize = completed ? 26 : m_Hud.hasTutorialWaypoint ? 40 : 32;
             text.text = entries.Count > 0 ? entries[i].text : m_Hud.objectives;
             if (entries.Count > 0 && !completed && !string.IsNullOrWhiteSpace(entries[i].directions))
                 text.text += "\n" + entries[i].directions;
@@ -131,6 +158,12 @@ public sealed class DesktopWallStatus : MonoBehaviour
         {
             m_ObjectiveLabels[i].label.gameObject.SetActive(false);
             m_ObjectiveLabels[i].index.gameObject.SetActive(false);
+        }
+        if (m_CompletedOrder != null && m_CompletedOrder.gameObject.activeSelf)
+        {
+            height += 8f;
+            m_CompletedOrder.rectTransform.anchoredPosition = Vector2.down * height;
+            height += m_CompletedOrder.rectTransform.rect.height;
         }
         var pathHeight = Mathf.Max(44f, m_Path.preferredHeight + 8f);
         m_Path.rectTransform.sizeDelta = new Vector2(Width - 520f, pathHeight);
@@ -178,15 +211,6 @@ public sealed class DesktopWallStatus : MonoBehaviour
         var background = DesktopUiStyle.Rect(m_Panel, "Background", Vector2.one * 0.5f,
             Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
         DesktopWindow.Stretch(background, Vector2.zero, Vector2.zero);
-        DesktopUiStyle.Card(background, DesktopUiStyle.StatusPanel);
-        DesktopUiStyle.RoundedBorder(background, DesktopUiStyle.StatusBorder);
-        DesktopUiStyle.CornerBrackets(background, DesktopUiStyle.Accent, 48f, 4f);
-        var budget = DesktopUiStyle.Rect(background, "Budget Backing", Vector2.zero, Vector2.zero,
-            Vector2.zero, Vector2.zero);
-        budget.anchorMax = Vector2.up;
-        budget.offsetMin = new Vector2(14f, 14f);
-        budget.offsetMax = new Vector2(320f, -14f);
-        DesktopUiStyle.Card(budget, DesktopUiStyle.StatusTile);
         var columnDivider = DesktopUiStyle.Hairline(background, "Column Divider", new Vector2(0f, 0.5f),
             new Vector2(0.5f, 0.5f), new Vector2(336f, 0f), new Vector2(1.8f, 0f), DesktopUiStyle.HoloHairline).rectTransform;
         columnDivider.anchorMin = new Vector2(0f, 0f);
@@ -220,11 +244,11 @@ public sealed class DesktopWallStatus : MonoBehaviour
             Vector2.zero, new Vector2(Width - 388f, 2f), DesktopUiStyle.HoloHairline).rectTransform;
         var location = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(m_Panel, "Path Label",
             Vector2.zero, Vector2.zero, new Vector2(360f, 16f), new Vector2(110f, 44f)),
-            28, DesktopUiStyle.HoloCyan, TextAnchor.LowerLeft, false);
+            28, DesktopUiStyle.HoloCyan, TextAnchor.LowerLeft);
         location.text = "PATH";
         m_Path = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(m_Panel, "Current Path",
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 16f),
-            new Vector2(Width - 520f, 44f)), 36, Color.white, TextAnchor.LowerRight, false);
+            new Vector2(Width - 520f, 44f)), 36, Color.white, TextAnchor.LowerRight);
         var objectivesTitle = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(m_Panel, "Objectives Title",
             Vector2.up, Vector2.up, new Vector2(360f, -14f), new Vector2(560f, 56f)), 36, DesktopUiStyle.HoloCyan);
         objectivesTitle.text = "OBJECTIVES";

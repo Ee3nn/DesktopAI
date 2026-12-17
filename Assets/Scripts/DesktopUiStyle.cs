@@ -14,7 +14,7 @@ public static class DesktopUiStyle
     public static readonly Color HoloDim = new(0.72f, 0.88f, 0.94f, 0.90f);
     public static readonly Color HoloGlass = new(0.012f, 0.046f, 0.078f, 0.68f);
     public static readonly Color HoloHairline = new(0.31f, 0.84f, 1f, 0.42f);
-    public static readonly Color GuideAmber = new(1f, 0.73f, 0.20f, 1f);
+    public static readonly Color GuideAmber = new(1f, 0.60f, 0.14f, 1f);
     public static readonly Color Hover = new(0.77f, 0.92f, 0.96f, 1f);
     public static readonly Color HoverBorder = new(0.58f, 0.92f, 1f, 0.4f);
     public static readonly Color LightPanelHoverBorder = new(0.2f, 0.32f, 0.45f, 0.4f);
@@ -23,7 +23,7 @@ public static class DesktopUiStyle
     public static readonly Color Mint = new(0.20f, 0.97f, 0.84f, 1f);
     public static readonly Color Gold = new(1f, 0.77f, 0.30f, 1f);
     public static readonly Color Alert = new(1f, 0.31f, 0.29f, 1f);
-    public static readonly Color StatusPanel = new(0.010f, 0.048f, 0.084f, 0.45f);
+    public static readonly Color Nameplate = new(0.012f, 0.018f, 0.025f, 0.64f);
     public static readonly Color StatusBorder = new(0.26f, 0.85f, 1f, 0.46f);
     public static readonly Color StatusTile = new(0.025f, 0.18f, 0.26f, 0.3f);
     public static readonly Color StatusTileActive = new(0.035f, 0.36f, 0.49f, 0.65f);
@@ -162,13 +162,18 @@ public static class DesktopUiStyle
         return glow;
     }
 
-    public static void TextShadow(RectTransform rect, float alpha = 0.72f)
+    public static void InvisibleSurface(RectTransform rect)
     {
-        if (rect.TryGetComponent<DesktopTextGlow>(out var glow))
-            glow.enabled = false;
-        var shadow = GetShadow(rect);
-        shadow.effectColor = new Color(0f, 0.012f, 0.028f, alpha);
-        shadow.effectDistance = new Vector2(0f, -1.5f);
+        if (!rect.TryGetComponent<Image>(out var image))
+            image = rect.gameObject.AddComponent<Image>();
+        image.sprite = null;
+        image.color = Color.clear;
+        image.raycastTarget = true;
+        // Saved HUDs can still contain outlines, borders and corner brackets.
+        foreach (var shadow in rect.GetComponents<Shadow>())
+            shadow.enabled = false;
+        for (var i = 0; i < rect.childCount; i++)
+            rect.GetChild(i).gameObject.SetActive(false);
     }
 
     public static SubtitleTextShadow ApplySubtitleShadow(RectTransform rect, float outlineRadius = 2.1f,
@@ -347,7 +352,7 @@ public static class DesktopUiStyle
         var background = Rect(canvas.transform, "Desktop", Vector2.one * 0.5f,
             Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
         DesktopWindow.Stretch(background, Vector2.zero, Vector2.zero);
-        Card(background, Paper);
+        InvisibleSurface(background);
         background.SetAsFirstSibling();
         var text = DesktopWindow.Label(Rect(canvas.transform, labelName, Vector2.one * 0.5f,
             Vector2.one * 0.5f, Vector2.zero, Vector2.zero), fontSize);
@@ -468,7 +473,7 @@ public static class DesktopUiStyle
         text.font = HeadingFont;
         text.resizeTextForBestFit = false;
         if (glow)
-            TextGlow(rect, 0.26f, 0.80f);
+            TextGlow(rect, 0.10f, 0.80f);
         return text;
     }
 
@@ -479,7 +484,7 @@ public static class DesktopUiStyle
         text.font = BodyLightFont;
         text.resizeTextForBestFit = false;
         if (glow)
-            TextGlow(rect, 0.18f, 0.72f);
+            TextGlow(rect, 0.11f, 0.78f);
         return text;
     }
 

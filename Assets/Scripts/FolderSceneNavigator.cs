@@ -31,7 +31,6 @@ public sealed class FolderSceneNavigator : MonoBehaviour
     XROrigin m_Origin;
     FolderDesktopController m_Desktop;
     Material m_FloorMaterial;
-    Material m_ExitMaterial;
     Material m_DesktopSkybox;
     Room m_DesktopRoom;
     bool m_Transitioning;
@@ -186,7 +185,7 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         var picker = m_ReturnPicker;
         var hint = DesktopUiStyle.TelemetryLabel(DesktopUiStyle.Rect(rect, "Hint", new Vector2(0.5f, 1f),
             new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(windowWidth - 60f, 36f)),
-            22, DesktopUiStyle.HoloDim, TextAnchor.MiddleLeft, false);
+            22, DesktopUiStyle.HoloDim);
         hint.text = "POINT AT A LOCATION AND PRESS THE TRIGGER";
         for (int i = nearest; i >= 0; i--)
         {
@@ -212,18 +211,14 @@ public sealed class FolderSceneNavigator : MonoBehaviour
                     ? new Color(0.28f, 0.62f, 0.48f, 0.40f)
                     : new Color(0.16f, 0.25f, 0.36f, 0.55f));
             badgeBg.raycastTarget = false;
-            var badgeText = DesktopUiStyle.Label(DesktopUiStyle.Rect(badgeRect, "Badge Label", Vector2.one * 0.5f,
+            var badgeText = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(badgeRect, "Badge Label", Vector2.one * 0.5f,
                 Vector2.one * 0.5f, Vector2.zero, badgeRect.sizeDelta - new Vector2(8f, 4f)),
                 19, Color.white, TextAnchor.MiddleCenter);
-            badgeText.font = DesktopUiStyle.DisplayFont;
-            badgeText.resizeTextForBestFit = false;
             badgeText.text = isDesktop ? "HOME" : isRoomClose ? "ROOM" : stepsUp == 1 ? "PARENT" : $"UP {stepsUp}";
 
-            var label = DesktopUiStyle.Label(DesktopUiStyle.Rect(row, "Path", new Vector2(0f, 0.5f),
+            var label = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(row, "Path", new Vector2(0f, 0.5f),
                 new Vector2(0f, 0.5f), new Vector2(138f, 0f), new Vector2(row.sizeDelta.x - 156f, rowHeight - 10f)),
                 28, Color.white, TextAnchor.MiddleLeft);
-            label.font = DesktopUiStyle.DisplayFont;
-            label.resizeTextForBestFit = false;
             label.text = PathAtDepth(i);
 
             button.onClick.AddListener(() =>
@@ -364,21 +359,30 @@ public sealed class FolderSceneNavigator : MonoBehaviour
             returnRequested?.Invoke(returnDepth, isChoosingReturn);
         m_Desktop.Close();
         CloseReturnPicker();
+        var fade = DesktopSceneFade.For(m_Camera);
         var deadline = Time.unscaledTime + 15f;
-        while (HasPendingStorage())
+        while (true)
         {
+            if (!HasPendingStorage())
+            {
+                navigationMessage = string.Empty;
+                if (fade.covered)
+                    break;
+                yield return fade.Cover();
+                // A file released during the fade may just have started its suction animation.
+                continue;
+            }
             navigationMessage = "Finishing file animation...";
             if (Time.unscaledTime >= deadline)
             {
                 Debug.LogError("Folder transition timed out waiting for file storage. Finish the animation and try again.", this);
+                yield return fade.Reveal();
                 m_Transitioning = false;
                 navigationMessage = string.Empty;
                 yield break;
             }
             yield return null;
         }
-        navigationMessage = string.Empty;
-
         var previous = CurrentRoom;
         if (previous == m_DesktopRoom)
             m_DesktopSkybox = RenderSettings.skybox;
@@ -459,8 +463,10 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         Physics.SyncTransforms();
         if (characterEnabled)
             character.enabled = true;
-        // Let XRI finish the triggering input frame before accepting another transition.
+        // Let the new room settle behind the cover. Chapter changes own their own reveal.
         yield return null;
+        if (!LevelCompletionFlow.gameplayLocked)
+            yield return fade.Reveal();
         m_Transitioning = false;
     }
 
@@ -542,12 +548,10 @@ public sealed class FolderSceneNavigator : MonoBehaviour
             file.GetComponent<XRGrabInteractable>().retainTransformParent = false;
             file.gameObject.SetActive(true);
         }
-        var pad = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        pad.name = "Exit Folder - Return to Parent";
+        var pad = new GameObject("Exit Folder - Return to Parent", typeof(BoxCollider));
         MoveToScene(pad, scene, root.transform);
         pad.transform.SetPositionAndRotation(ExitPosition(room), Quaternion.identity);
         pad.transform.localScale = new Vector3(1.15f, 0.06f, 1.15f);
-        pad.GetComponent<Renderer>().sharedMaterial = m_ExitMaterial;
         pad.AddComponent<FolderExitPad>().Initialize(this, m_Camera.transform);
         pad.AddComponent<DesktopInteractionOutline>();
         pad.SetActive(m_ShowExitPads);
@@ -578,10 +582,13 @@ public sealed class FolderSceneNavigator : MonoBehaviour
             height, room.contentCorner - slot / room.contentColumns * 1.5f);
     }
 
-    static Vector3 ExitPosition(Room room) => new(
-        Mathf.Max(room.floorBounds.min.x + 2.4f, room.spawn.x - 2.6f),
-        room.floorBounds.max.y + 0.03f,
-        Mathf.Max(room.floorBounds.min.z + 2.4f, room.spawn.z + 0.8f));
+    static Vector3 ExitPosition(Room room)
+    {
+        // Keep the sign near the left edge of the entry view and the step surface clear of the wall.
+        var x = room.floorBounds.min.x + 1.2f;
+        var z = Mathf.Min(room.floorBounds.max.z - 1.2f, room.spawn.z + (room.spawn.x - x) * 1.18f);
+        return new Vector3(x, room.floorBounds.max.y + 0.03f, z);
+    }
 
     static Vector3 FilePosition(Room room, DesktopFileItem file)
     {
@@ -614,7 +621,6 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         if (shader == null)
             throw new System.InvalidOperationException("Folder interiors require the project's URP Lit shader.");
         m_FloorMaterial = new Material(shader) { name = "Folder Interior Floor", color = new Color(0.18f, 0.23f, 0.3f) };
-        m_ExitMaterial = new Material(shader) { name = "Folder Exit Red", color = Color.red };
     }
 
     void OnDestroy()
@@ -624,7 +630,5 @@ public sealed class FolderSceneNavigator : MonoBehaviour
                 SceneManager.UnloadSceneAsync(room.scene);
         if (m_FloorMaterial != null)
             Destroy(m_FloorMaterial);
-        if (m_ExitMaterial != null)
-            Destroy(m_ExitMaterial);
     }
 }

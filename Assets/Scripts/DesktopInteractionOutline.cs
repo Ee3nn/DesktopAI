@@ -18,6 +18,7 @@ public sealed class DesktopInteractionOutline : MonoBehaviour
     bool m_TutorialHighlight;
 
     public bool isTutorialHighlighted => m_TutorialHighlight;
+    internal RectTransform highlightedFrame => m_TutorialHighlight && m_Canvas != null && m_Canvas.enabled ? m_Frame : null;
     internal bool isPlayingClickFeedback => Time.unscaledTime < m_ClickUntil;
 
     void Awake()
@@ -102,10 +103,8 @@ public sealed class DesktopInteractionOutline : MonoBehaviour
             1f / Mathf.Max(Mathf.Abs(inherited.y), 0.0001f), 1f / Mathf.Max(Mathf.Abs(inherited.z), 0.0001f));
         var size = (max - min) * depth + Vector2.one * (thickness * 3f);
         m_Frame.sizeDelta = size;
-        var tutorialColor = Color.Lerp(DesktopUiStyle.Accent, DesktopUiStyle.HoloCyan, pulse);
-        var edgeColor = active ? DesktopUiStyle.ActiveBorder :
-            tutorial ? (hovered ? Color.Lerp(tutorialColor, DesktopUiStyle.Accent, 0.45f) : tutorialColor) :
-            DesktopUiStyle.HoverBorder;
+        var edgeColor = tutorial ? DesktopUiStyle.GuideAmber :
+            active ? DesktopUiStyle.ActiveBorder : DesktopUiStyle.HoverBorder;
         for (var i = 0; i < m_Edges.Length; i++)
         {
             m_Edges[i].color = edgeColor;

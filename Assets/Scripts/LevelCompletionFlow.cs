@@ -42,6 +42,7 @@ public sealed class LevelCompletionFlow : MonoBehaviour
     Scene m_TransitionScene;
     Canvas m_Canvas;
     Button m_Confirm;
+    DesktopSceneFade m_Fade;
     CameraClearFlags m_ClearFlags;
     Color m_Background;
     bool m_PostProcessing;
@@ -49,7 +50,7 @@ public sealed class LevelCompletionFlow : MonoBehaviour
     bool m_Proceeding;
 
     public static bool gameplayLocked { get; private set; }
-    public bool isShowing => m_Canvas != null && m_Canvas.gameObject.activeInHierarchy;
+    public bool isShowing => m_Confirm != null && m_Confirm.isActiveAndEnabled && m_Confirm.interactable;
     public Chapter completedChapter => m_Chapter;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -166,6 +167,8 @@ public sealed class LevelCompletionFlow : MonoBehaviour
             yield return null;
         }
         m_PreviousScene = SceneManager.GetActiveScene();
+        m_Fade = DesktopSceneFade.For(m_Camera);
+        yield return m_Fade.Cover();
         var load = SceneManager.LoadSceneAsync(TransitionScenePath, LoadSceneMode.Additive);
         if (load == null)
             throw new System.InvalidOperationException("Could not load the completion transition scene.");
@@ -178,6 +181,8 @@ public sealed class LevelCompletionFlow : MonoBehaviour
         if (m_Camera.TryGetComponent<UniversalAdditionalCameraData>(out var cameraData))
             cameraData.renderPostProcessing = false;
         BuildConfirmation();
+        yield return m_Fade.Reveal();
+        m_Confirm.interactable = true;
     }
 
     bool HasPendingAction()
@@ -200,7 +205,7 @@ public sealed class LevelCompletionFlow : MonoBehaviour
         m_Navigator?.CloseReturnPicker();
         foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
         {
-            if (!canvas.gameObject.activeSelf)
+            if (!canvas.gameObject.activeSelf || canvas.transform == m_Fade.transform)
                 continue;
             m_HiddenCanvases.Add(canvas.gameObject);
             canvas.gameObject.SetActive(false);
@@ -264,12 +269,19 @@ public sealed class LevelCompletionFlow : MonoBehaviour
                 m_Chapter == Chapter.LevelOne ? "Level 1." : "Level 2.");
         var buttonRect = DesktopUiStyle.Rect(rect, "Confirm", new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(650f, 88f));
-        var background = DesktopUiStyle.Card(buttonRect, DesktopUiStyle.HoloGlass);
+        var background = DesktopUiStyle.Card(buttonRect, Color.white);
         DesktopUiStyle.RoundedBorder(buttonRect, DesktopUiStyle.Accent);
         DesktopUiStyle.CornerBrackets(buttonRect, DesktopUiStyle.HoloCyan, 16f, 2f);
         background.raycastTarget = true;
         m_Confirm = buttonRect.gameObject.AddComponent<Button>();
         DesktopUiStyle.ConfigureButton(m_Confirm, background, true);
+        var colors = m_Confirm.colors;
+        colors.normalColor = colors.selectedColor = colors.disabledColor = DesktopUiStyle.HoloGlass;
+        colors.highlightedColor = new Color(0.02f, 0.32f, 0.43f, 0.9f);
+        colors.pressedColor = new Color(0.04f, 0.60f, 0.70f, 1f);
+        colors.fadeDuration = 0.045f;
+        m_Confirm.colors = colors;
+        m_Confirm.interactable = false;
         m_Confirm.onClick.AddListener(Confirm);
         var label = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(buttonRect, "Label", Vector2.one * 0.5f,
             Vector2.one * 0.5f, Vector2.zero, buttonRect.sizeDelta), 34, Color.white, TextAnchor.MiddleCenter);
@@ -283,7 +295,22 @@ public sealed class LevelCompletionFlow : MonoBehaviour
         if (!isShowing || m_Proceeding)
             return;
         m_Proceeding = true;
+        var colors = m_Confirm.colors;
+        colors.disabledColor = colors.pressedColor;
+        m_Confirm.colors = colors;
         m_Confirm.interactable = false;
+        StartCoroutine(Proceed());
+    }
+
+    IEnumerator Proceed()
+    {
+        for (var elapsed = 0f; elapsed < 0.19f; elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f))
+        {
+            m_Confirm.transform.localScale = Vector3.one * Mathf.SmoothStep(0.935f, 1f, elapsed / 0.19f);
+            yield return null;
+        }
+        m_Confirm.transform.localScale = Vector3.one;
+        yield return m_Fade.Cover();
         if (m_Chapter == Chapter.LevelThree)
         {
 #if UNITY_EDITOR
@@ -291,18 +318,15 @@ public sealed class LevelCompletionFlow : MonoBehaviour
 #else
             Application.Quit();
 #endif
-            return;
-        }
-        StartCoroutine(Proceed());
-    }
-
-    IEnumerator Proceed()
-    {
-        if (m_Chapter == Chapter.Tutorial)
-        {
-            yield return SceneManager.LoadSceneAsync(LevelOneScenePath, LoadSceneMode.Single);
             yield break;
         }
+        if (m_Chapter == Chapter.Tutorial)
+        {
+            var load = SceneManager.LoadSceneAsync(LevelOneScenePath, LoadSceneMode.Single);
+            load.completed += _ => DesktopSceneFade.RevealLoadedScene();
+            yield break;
+        }
+        m_Canvas.gameObject.SetActive(false);
         RestoreWorld();
         if (m_Chapter == Chapter.LevelOne)
         {
@@ -317,6 +341,7 @@ public sealed class LevelCompletionFlow : MonoBehaviour
                 throw new System.InvalidOperationException("Could not resume the shared computer for Level Three.");
         }
         yield return SceneManager.UnloadSceneAsync(m_TransitionScene);
+        yield return m_Fade.Reveal();
         RestoreInput();
         m_Busy = false;
         m_Proceeding = false;

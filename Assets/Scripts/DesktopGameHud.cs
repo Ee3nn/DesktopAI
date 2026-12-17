@@ -33,6 +33,8 @@ public sealed class DesktopGameHud : MonoBehaviour
     const float DialogueViewportY = 0.3f;
     const float DialogueRotationSmoothTime = 0.20f;
     const float DialoguePositionSmoothTime = 0.08f;
+    internal const float CaptionHold = 2.25f;
+    const float CaptionFade = 0.55f;
     public const int TokenCapacity = 10000;
     [SerializeField, Range(0, TokenCapacity)]
     [Tooltip("Tokens remaining from the 10,000-token budget, shared by all folder rooms.")]
@@ -46,6 +48,8 @@ public sealed class DesktopGameHud : MonoBehaviour
     Material m_DialogueSubtitleMaterial;
 
     Canvas m_DialogueCanvas;
+    CanvasGroup m_DialogueGroup;
+    float m_FadeAt = float.PositiveInfinity;
     SubtitleGazeFollow m_DialogueFollow;
     Material m_DialogueOverlayMaterial;
     Text m_DialogueText;
@@ -73,6 +77,8 @@ public sealed class DesktopGameHud : MonoBehaviour
     public int objectiveVersion { get; private set; }
     public DesktopVisorHud visor => m_Visor;
     internal bool hasActionMessage => m_MessageAction != null;
+    internal bool hasDialogue => !string.IsNullOrWhiteSpace(m_DialogueSubtitle);
+    internal bool hasTutorialWaypoint => m_ObjectiveEntries.Count > 0 && m_ObjectiveEntries[0].waypoint != null;
 
     void OnEnable()
     {
@@ -110,6 +116,17 @@ public sealed class DesktopGameHud : MonoBehaviour
     {
         if (m_DialogueCanvas == null || m_MessageWindow == null)
             EnsureHud();
+        if (m_DialogueGroup != null && Time.unscaledTime >= m_FadeAt)
+        {
+            m_DialogueGroup.alpha = CaptionOpacity(m_FadeAt);
+            if (m_DialogueGroup.alpha <= 0f)
+            {
+                if (m_DismissalAllowed)
+                    DismissDialogue();
+                else
+                    SetDialogueSubtitle(string.Empty);
+            }
+        }
         if (m_MessageText != null && m_DisplayedMessage != m_Subtitle)
         {
             m_DisplayedMessage = m_Subtitle;
@@ -193,19 +210,66 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_MessageRequested = !string.IsNullOrWhiteSpace(subtitle);
     }
 
-    public void SetDialogueSubtitle(string subtitle)
+    public void SetDialogueSubtitle(string subtitle) => SetCaption(subtitle, DialogueViewportY);
+
+    internal void SetTutorialCaption(string subtitle) => SetCaption(subtitle, 0.16f);
+
+    void SetCaption(string subtitle, float viewportY)
     {
         m_DialogueSubtitle = subtitle;
         m_DismissalAllowed = false;
+        m_FadeAt = float.PositiveInfinity;
         if (m_DialogueCanvas == null)
             EnsureHud();
+        if (m_DialogueFollow != null)
+            m_DialogueFollow.Configure(DialogueDistance, viewportY, DialogueRotationSmoothTime, DialoguePositionSmoothTime);
         RefreshDialogue();
     }
 
     public void AllowDialogueDismissal()
     {
+        if (!hasDialogue || m_DismissalAllowed)
+            return;
         m_DismissalAllowed = true;
+        m_FadeAt = Time.unscaledTime + SpeechSeconds(m_DialogueSubtitle) + CaptionHold;
         RefreshDialogue();
+    }
+
+    internal void FinishTutorialCaption()
+    {
+        if (hasDialogue && float.IsPositiveInfinity(m_FadeAt))
+            m_FadeAt = Time.unscaledTime + CaptionHold;
+    }
+
+    internal static float CaptionOpacity(float fadeAt) =>
+        Mathf.SmoothStep(1f, 0f, (Time.unscaledTime - fadeAt) / CaptionFade);
+
+    static float SpeechSeconds(string line)
+    {
+        // About 150 words per minute. Speaker labels are silent; dates and extensions take time to say.
+        var colon = line.IndexOf(':');
+        var start = colon >= 0 && colon < 12 && line.IndexOf(' ', 0, colon) < 0 ? colon + 1 : 0;
+        var inWord = false;
+        var seconds = 0f;
+        for (var i = start; i < line.Length; i++)
+        {
+            var c = line[i];
+            if (char.IsLetterOrDigit(c))
+            {
+                if (!inWord)
+                    seconds += 0.4f;
+                inWord = true;
+            }
+            else if (c != '\'' && c != '\u2019')
+            {
+                inWord = false;
+                if (c is ',' or ';' or ':' or '\u2014')
+                    seconds += 0.15f;
+                else if (c is '.' or '!' or '?' && i + 1 < line.Length && char.IsWhiteSpace(line[i + 1]))
+                    seconds += 0.3f;
+            }
+        }
+        return Mathf.Max(1.2f, seconds);
     }
 
     void DismissDialogue()
@@ -225,7 +289,7 @@ public sealed class DesktopGameHud : MonoBehaviour
             m_DialogueCanvas.worldCamera = camera;
 
         var wasVisible = m_DialogueCanvas.gameObject.activeSelf;
-        var visible = !string.IsNullOrWhiteSpace(m_DialogueSubtitle);
+        var visible = hasDialogue;
         var overlayMaterial = visible ? ResolveDialogueOverlayMaterial() : m_DialogueOverlayMaterial;
         if (visible && overlayMaterial == null)
         {
@@ -233,9 +297,11 @@ public sealed class DesktopGameHud : MonoBehaviour
             visible = false;
         }
         m_DialogueText.text = m_DialogueSubtitle;
+        m_DialogueGroup.alpha = 1f;
+        m_DialogueGroup.blocksRaycasts = m_DismissalAllowed;
         m_DialogueButton.interactable = m_DismissalAllowed;
         m_DialogueHint.text = m_DismissalAllowed
-            ? "Point here and press the trigger to continue" : string.Empty;
+            ? "Point here and press the trigger to skip" : string.Empty;
         if (overlayMaterial != null)
         {
             foreach (var graphic in m_DialogueCanvas.GetComponentsInChildren<Graphic>(true))
@@ -345,6 +411,8 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_MessageWindow.SetVisible(m_MessageRequested && !string.IsNullOrWhiteSpace(m_Subtitle));
 
         m_DialogueCanvas = EnsureCanvas(DialogueCanvasName, camera.transform, new Vector2(1100f, 230f), camera);
+        if (!m_DialogueCanvas.TryGetComponent(out m_DialogueGroup))
+            m_DialogueGroup = m_DialogueCanvas.gameObject.AddComponent<CanvasGroup>();
         m_DialogueText = DesktopUiStyle.Readout(m_DialogueCanvas, "Dialogue", 36);
         m_DialogueCanvas.sortingOrder = DialogueSortingOrder;
         if (!m_DialogueCanvas.TryGetComponent(out m_DialogueFollow))
@@ -362,17 +430,6 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_DialogueText.color = DesktopUiStyle.AlyxSubtitle;
         DesktopUiStyle.ApplySubtitleShadow(m_DialogueText.rectTransform, 2.2f, 0.90f);
         DesktopWindow.Stretch(m_DialogueText.rectTransform, new Vector2(28f, 52f), new Vector2(28f, 14f));
-
-        // Frameless Half-Life: Alyx presentation: keep an invisible hit area for VR trigger dismissal
-        // while retiring legacy panel borders, corner brackets, and divider lines.
-        var background = m_DialogueCanvas.transform.Find("Desktop").GetComponent<Image>();
-        background.sprite = null;
-        background.color = Color.clear;
-        background.raycastTarget = true;
-        foreach (var shadow in background.GetComponents<Shadow>())
-            shadow.enabled = false;
-        for (var i = 0; i < background.transform.childCount; i++)
-            background.transform.GetChild(i).gameObject.SetActive(false);
 
         foreach (var legacyName in new[] { "Hint Divider", "Continue Footer" })
         {

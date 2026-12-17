@@ -112,6 +112,35 @@ public sealed class FolderSceneNavigationTests
     }
 
     [UnityTest]
+    public IEnumerator RoomChangesOnlyWhileFullyCoveredAndRevealsBeforeUnlockingNavigation()
+    {
+        Open(Find(FolderType, "Schoolwork"));
+        var cover = Camera.main.transform.Find("Scene Fade").GetComponent<Image>();
+        Assert.That(cover.raycastTarget, Is.False);
+        var darkened = false;
+        var revealed = false;
+        var switched = false;
+        var deadline = Time.unscaledTime + 8f;
+        while ((bool)NavigatorType.GetProperty("isTransitioning").GetValue(m_Navigator) && Time.unscaledTime < deadline)
+        {
+            var alpha = cover.color.a;
+            if (SceneManager.GetActiveScene() == m_Desktop)
+                darkened |= alpha > 0f && alpha < 1f;
+            else
+            {
+                if (!switched)
+                    Assert.That(alpha, Is.EqualTo(1f));
+                switched = true;
+                revealed |= alpha > 0f && alpha < 1f;
+            }
+            yield return null;
+        }
+        Assert.That(darkened && switched && revealed, Is.True);
+        Assert.That(Path, Is.EqualTo("Desktop/Schoolwork"));
+        Assert.That(cover.GetComponent<Canvas>().enabled, Is.False);
+    }
+
+    [UnityTest]
     public IEnumerator RoomFilesStartScatteredAwayFromFoldersAndKeepPlayerChangesOnReentry()
     {
         yield return DesktopTestAccess.EnterSchoolwork(m_Navigator);
@@ -125,12 +154,11 @@ public sealed class FolderSceneNavigationTests
         var ground = root.Find("Folder Ground").GetComponent<Renderer>().bounds;
         Assert.That(ground.size.x, Is.EqualTo(12f).Within(0.01f), "Only contents placement should change.");
         var exitPad = root.Find("Exit Folder - Return to Parent");
-        Assert.That(exitPad.position, Is.EqualTo(new Vector3(-2.6f, 0.03f, -2.2f)));
         Assert.That(exitPad.localScale, Is.EqualTo(new Vector3(1.15f, 0.06f, 1.15f)));
-        Assert.That(exitPad.position.x - ground.min.x, Is.GreaterThanOrEqualTo(2.4f),
-            "The exit pad must sit away from room walls so the return window never spawns behind a wall.");
-        Assert.That(exitPad.position.z - ground.min.z, Is.GreaterThanOrEqualTo(2.4f),
-            "The exit pad must sit forward of the back wall for easy visibility.");
+        Assert.That(exitPad.position.x - ground.min.x, Is.InRange(1f, 1.5f));
+        var relative = Camera.main.transform.InverseTransformPoint(exitPad.position);
+        Assert.That(Mathf.Atan2(relative.x, relative.z) * Mathf.Rad2Deg, Is.InRange(-45f, -35f),
+            "The exit should be near the left edge, not behind the arriving player.");
         var positions = new System.Collections.Generic.List<Vector3>();
         var contentCount = 0;
         foreach (Transform child in root)
@@ -214,13 +242,18 @@ public sealed class FolderSceneNavigationTests
         var visual = pad.transform.Find("Exit Visual");
         Assert.That(visual, Is.Not.Null, "The exit pad should render its sculpted multi-part art.");
         Assert.That(visual.Find("Pad Base"), Is.Not.Null);
-        Assert.That(visual.Find("Pad Rim").GetComponent<Renderer>().sharedMaterial.color.r, Is.GreaterThan(0.7f));
-        var glyph = visual.Find("Return Glyph");
-        Assert.That(glyph, Is.Not.Null);
-        var glyphMesh = glyph.GetComponent<MeshFilter>().sharedMesh;
-        Assert.That(glyphMesh.name, Is.EqualTo("Exit Pad X"));
-        foreach (var normal in glyphMesh.normals)
-            Assert.That(normal.y, Is.GreaterThan(0.99f));
+        var rim = visual.Find("Pad Rim").GetComponent<Renderer>().sharedMaterial.color;
+        Assert.That(rim.g, Is.GreaterThan(rim.r));
+        var sign = (RectTransform)visual.Find("Exit Label");
+        Assert.That(sign.rect.height, Is.GreaterThan(sign.rect.width));
+        Assert.That(Vector3.Dot(sign.up, Vector3.up), Is.GreaterThan(0.999f));
+        Assert.That(sign.position.y - pad.transform.position.y, Is.GreaterThan(1f));
+        Assert.That(sign.Find("Running Exit").GetComponent<Graphic>().raycastTarget, Is.False);
+        var lettering = sign.GetComponentInChildren<Text>();
+        Assert.That(lettering.text, Is.EqualTo("EXIT"));
+        Assert.That(lettering.cachedTextGenerator.characterCountVisible, Is.GreaterThanOrEqualTo(4),
+            "The lamp must render its lettering, not truncate the line.");
+        Assert.That(sign.GetComponent<Button>().targetGraphic.raycastTarget, Is.True);
         Assert.That(visual.Find("Pad Halo"), Is.Not.Null);
         Assert.That(visual.GetComponentsInChildren<Collider>(true), Is.Empty, "Visual layers must not add extra colliders.");
         Assert.That(pad.transform.localScale.y, Is.LessThan(pad.transform.localScale.x * 0.1f));

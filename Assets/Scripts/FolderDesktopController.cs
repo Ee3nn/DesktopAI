@@ -579,7 +579,6 @@ public sealed class FolderDesktopController : MonoBehaviour
             Vector2.zero, Vector2.zero, new Vector2(24f, 16f), new Vector2(852f, 80f)),
             24, TextAnchor.MiddleCenter);
         m_DragHint.font = DesktopUiStyle.TelemetryFont;
-        DesktopUiStyle.TextShadow(m_DragHint.rectTransform);
         m_DragHint.text = DragTutorial;
         m_DragHint.color = Color.white;
         m_Canvas.enabled = false;
@@ -662,7 +661,6 @@ public sealed class FolderDesktopController : MonoBehaviour
             22, TextAnchor.MiddleCenter);
         label.color = Color.white;
         label.font = DesktopUiStyle.DisplayFont;
-        DesktopUiStyle.TextShadow(label.rectTransform);
         var extension = string.IsNullOrWhiteSpace(file.fileType) ? string.Empty : $".{file.fileType.Trim().TrimStart('.')}";
         label.text = $"{file.fileName}{extension}";
         var drag = icon.gameObject.AddComponent<FolderDesktopIcon>();
@@ -685,16 +683,14 @@ public sealed class FolderDesktopController : MonoBehaviour
         {
             if (m_OpenBin != null)
                 m_DragHint.text = dragging
-                    ? nearEdge ? "Keep dragging past the border to restore the file" : "Drag outside any edge to restore this file"
+                    ? nearEdge ? "Keep dragging to restore this file" : "Drag away from the icons to restore this file"
                     : RestoreTutorial;
             else
                 m_DragHint.text = dragging
-                    ? nearEdge ? "Keep dragging past the border to grab the file" : "Drag outside any edge to take this file out"
+                    ? nearEdge ? "Keep dragging to grab this file" : "Drag away from the icons to take this file out"
                     : DragTutorial;
         }
         m_DragHint.color = dragging ? DesktopUiStyle.Accent : Color.white;
-        DesktopUiStyle.RoundedBorder((RectTransform)m_Canvas.transform.Find("Desktop"),
-            dragging ? DesktopUiStyle.Accent : DesktopUiStyle.StatusBorder);
     }
 
     void SaveIconPosition(DesktopFileItem file, Vector2 position)

@@ -17,7 +17,13 @@ public sealed class DesktopWaypoint : MonoBehaviour
     Canvas m_Canvas;
     RectTransform m_Plate;
     RectTransform m_Pointer;
+    RectTransform m_Leader;
+    RectTransform m_Tip;
     RectTransform m_Anchor;
+    DesktopInteractionOutline m_Outline;
+    FolderDesktopIcon m_Icon;
+    bool m_Tutorial;
+    float m_Side = 1f;
     readonly Vector3[] m_PlateCorners = new Vector3[4];
     Text m_Action;
     int m_Version = -1;
@@ -50,12 +56,12 @@ public sealed class DesktopWaypoint : MonoBehaviour
         var bottom = new Vector2(0.5f, 0f);
         m_Plate = DesktopUiStyle.Rect(transform, "Callout", center, bottom, new Vector2(0f, 106f),
             new Vector2(400f, 60f));
-        DesktopUiStyle.Card(m_Plate, new Color(0.29f, 0.105f, 0.024f, 0.86f));
         var amber = DesktopUiStyle.GuideAmber;
-        DesktopUiStyle.Hairline(m_Plate, "Index", Vector2.zero, Vector2.zero, Vector2.zero,
-            new Vector2(5f, 60f), amber);
-        DesktopUiStyle.Hairline(m_Plate, "Leader", bottom, new Vector2(0.5f, 1f), Vector2.zero,
-            new Vector2(2.2f, 62f), amber);
+        m_Leader = DesktopUiStyle.Hairline(transform, "Leader", center, bottom, Vector2.zero,
+            new Vector2(2.2f, 62f), amber).rectTransform;
+        m_Tip = DesktopUiStyle.Hairline(transform, "Contact", center, center, Vector2.zero,
+            new Vector2(9f, 9f), amber).rectTransform;
+        m_Tip.localRotation = Quaternion.Euler(0f, 0f, 45f);
         m_Action = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(m_Plate, "Action", center, center,
             Vector2.zero, Vector2.zero), 34, amber, TextAnchor.MiddleCenter);
         DesktopWindow.Stretch(m_Action.rectTransform, new Vector2(18f, 0f), new Vector2(14f, 0f));
@@ -77,6 +83,9 @@ public sealed class DesktopWaypoint : MonoBehaviour
 
     void Hide()
     {
+        if (m_Icon != null)
+            m_Icon.SetTutorialHighlight(false);
+        m_Icon = null;
         target = null;
         m_NextResolveTime = 0f;
         if (m_Canvas != null)
@@ -100,14 +109,22 @@ public sealed class DesktopWaypoint : MonoBehaviour
             m_WindowOpen = m_Desktop.isOpen;
             m_NextResolveTime = Time.unscaledTime + ResolveInterval;
             var (next, action) = Resolve();
-            if (next != target)
+            var tutorial = m_Hud.hasTutorialWaypoint;
+            if (next != target || tutorial != m_Tutorial)
             {
+                if (m_Icon != null)
+                    m_Icon.SetTutorialHighlight(false);
                 target = next;
+                m_Tutorial = tutorial;
+                m_Icon = tutorial && target != null ? target.GetComponent<FolderDesktopIcon>() : null;
+                if (m_Icon != null)
+                    m_Icon.SetTutorialHighlight(true);
+                m_Outline = tutorial && target != null ? target.GetComponent<DesktopInteractionOutline>() : null;
                 m_Anchor = target == null ? null : target as RectTransform ??
-                    target.Find("Projected Label/Label Card") as RectTransform ??
-                    target.Find("Exit Visual/Exit Label") as RectTransform;
-                // Leave room for the window title above the first row of files.
-                m_Plate.anchoredPosition = Vector2.up * (target is RectTransform ? 168f : 106f);
+                    target.Find("Exit Visual/Exit Label") as RectTransform ??
+                    target.Find("Projected Label/Label Card") as RectTransform;
+                foreach (var arm in m_Pointer.GetComponentsInChildren<Image>(true))
+                    arm.color = tutorial ? DesktopUiStyle.GuideAmber : DesktopUiStyle.Accent;
             }
             if (next != null && m_Action.text != action)
             {
@@ -120,29 +137,56 @@ public sealed class DesktopWaypoint : MonoBehaviour
         if (!m_Canvas.enabled)
             return;
         m_Canvas.worldCamera = camera;
-        var anchor = m_Anchor != null
-            ? m_Anchor.TransformPoint(new Vector3(m_Anchor.rect.center.x, m_Anchor.rect.yMax, 0f))
+        var frame = m_Outline != null ? m_Outline.highlightedFrame : null;
+        var anchor = frame != null ? frame : m_Anchor;
+        var side = 0f;
+        if (m_Tutorial && anchor != null && (target is not RectTransform || m_Icon != null))
+        {
+            // Leave a dead zone so small head movements don't flip the text across a centered object.
+            var x = camera.WorldToViewportPoint(anchor.TransformPoint(anchor.rect.center)).x;
+            if (x < 0.42f) m_Side = 1f;
+            if (x > 0.58f) m_Side = -1f;
+            side = m_Side;
+        }
+        var point = anchor != null
+            ? anchor.TransformPoint(new Vector3(anchor.rect.center.x + side * anchor.rect.width * 0.5f,
+                m_Icon != null ? anchor.rect.center.y : anchor.rect.yMax, 0f))
             : target.position + Vector3.up * 0.4f;
-        Place(camera, anchor);
+        Place(camera, point, side);
     }
 
-    void Place(Camera camera, Vector3 anchor)
+    void Place(Camera camera, Vector3 anchor, float side)
     {
         var view = camera.WorldToViewportPoint(anchor);
         if (view.z > camera.nearClipPlane && view.x > 0.04f && view.x < 0.96f &&
             view.y > 0.04f && view.y < 0.94f)
         {
             var direction = anchor - camera.transform.position;
-            var rotation = target is RectTransform ? target.rotation : Quaternion.LookRotation(direction, camera.transform.up);
+            var rotation = side != 0f ? camera.transform.rotation :
+                target is RectTransform ? target.rotation : Quaternion.LookRotation(direction, camera.transform.up);
             transform.SetPositionAndRotation(anchor, rotation);
             transform.localScale = Vector3.one * (Mathf.Clamp(direction.magnitude, 0.45f, 12f) * AngularScale);
+            var start = m_Tutorial ? Vector2.zero : Vector2.up * 44f;
+            var end = side != 0f ? new Vector2(side * 48f, m_Icon != null ? 0f : 48f) :
+                Vector2.up * (m_Tutorial ? 36f : target is RectTransform ? 168f : 106f);
+            m_Plate.anchoredPosition = end + new Vector2(side * (m_Plate.sizeDelta.x * 0.5f - 14f),
+                m_Icon != null ? -m_Plate.sizeDelta.y * 0.5f : 0f);
+            m_Leader.anchoredPosition = start;
+            m_Leader.localRotation = Quaternion.Euler(0f, 0f, Vector2.SignedAngle(Vector2.up, end - start));
+            m_Leader.sizeDelta = new Vector2(2.2f, (end - start).magnitude);
+            m_Pointer.gameObject.SetActive(!m_Tutorial);
+            m_Tip.gameObject.SetActive(m_Tutorial);
             m_Pointer.anchoredPosition = Vector2.up * (17f + 3f * Mathf.Sin(Time.unscaledTime * 4f));
             m_Plate.gameObject.SetActive(PlateFits(camera));
+            m_Leader.gameObject.SetActive(m_Plate.gameObject.activeSelf);
             return;
         }
 
         // Only the small pointer remains when the next interaction is outside the field of view.
         m_Plate.gameObject.SetActive(false);
+        m_Leader.gameObject.SetActive(false);
+        m_Tip.gameObject.SetActive(false);
+        m_Pointer.gameObject.SetActive(true);
         var local = camera.transform.InverseTransformPoint(anchor);
         var turn = local.z <= 0f ? new Vector2(Mathf.Sign(local.x), 0f) : new Vector2(local.x, local.y);
         var edge = turn / Mathf.Max(Mathf.Max(Mathf.Abs(turn.x), Mathf.Abs(turn.y)), 0.001f);
@@ -244,6 +288,8 @@ public sealed class DesktopWaypoint : MonoBehaviour
         }
         if (focus == null || !focus.gameObject.activeInHierarchy || focus.gameObject.scene != scene)
             return default;
+        if (focus is RectTransform)
+            return (focus, "CHECK THE WALL DISPLAY");
         if (focus.TryGetComponent<DesktopFileItem>(out var item))
         {
             if (!item.isGrabbed)

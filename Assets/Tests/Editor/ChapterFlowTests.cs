@@ -50,7 +50,7 @@ public sealed class ChapterFlowTests
     }
 
     [UnityTest]
-    public IEnumerator StandaloneTutorialRevealsSixStepsAndConfirmsBeforeLoadingLevelOne()
+    public IEnumerator TutorialGuidesThePlayerThroughTheWallDisplayAndConfirmsBeforeLevelOne()
     {
         yield return new EnterPlayMode();
         AddDevices();
@@ -80,8 +80,46 @@ public sealed class ChapterFlowTests
         Assert.That(Step(tutorial), Is.EqualTo("MoveAndTurn"), "Walking alone must not skip turning practice.");
         origin.RotateAroundCameraUsingOriginUp(35f);
         yield return null;
+        Assert.That(Step(tutorial), Is.EqualTo("CheckDisplay"));
+        var panel = (RectTransform)Find(RuntimeType("DesktopWallStatus")).transform.Find("Boundary West/Wall Status Canvas");
+        Assert.That(Get<Transform>(tutorial, "currentGuidedTarget"), Is.SameAs(panel));
+        Assert.That(WallText(), Does.Contain("Next: pick up file.docx"));
+        var completed = (RectTransform)panel.Find("Objectives/Completed Tutorial Order");
+        var bottom = panel.InverseTransformPoint(completed.TransformPoint(completed.rect.min));
+        Assert.That(bottom.y, Is.GreaterThan(((RectTransform)panel.Find("Path Divider")).anchoredPosition.y),
+            "The fading instruction must not overlap the current path.");
+        var caption = Camera.main.transform.Find("Dialogue Subtitles Canvas");
+        var opacity = caption.GetComponent<CanvasGroup>();
+        var instruction = caption.Find("Dialogue").GetComponent<Text>();
+        Assert.That(opacity.blocksRaycasts, Is.False);
+        yield return new WaitForSecondsRealtime(1.9f);
+        Assert.That(instruction.text, Does.Contain("Turn"));
+        Assert.That(completed.gameObject.activeSelf, Is.True);
+        Assert.That(opacity.alpha, Is.EqualTo(1f));
+        Assert.That(note.gameObject.activeInHierarchy, Is.False, "Waiting without looking must not advance.");
+        var faded = false;
+        var until = Time.unscaledTime + 2f;
+        while (!instruction.text.Contains("wall display") && Time.unscaledTime < until)
+        {
+            faded |= opacity.alpha > 0f && opacity.alpha < 1f;
+            yield return null;
+        }
+        Assert.That(faded, Is.True);
+        Assert.That(instruction.text, Does.Contain("wall display"));
+        Assert.That(completed.gameObject.activeSelf, Is.False);
+        origin.MatchOriginUpCameraForward(Vector3.up,
+            Vector3.ProjectOnPlane(panel.position - Camera.main.transform.position, Vector3.up).normalized);
+        yield return null;
+        Assert.That(Step(tutorial), Is.EqualTo("CheckDisplay"), "A passing glance must not skip the wall objective.");
+        until = Time.unscaledTime + 4f;
+        while (Step(tutorial) == "CheckDisplay" && Time.unscaledTime < until)
+            yield return null;
         Assert.That(Step(tutorial), Is.EqualTo("GrabAndDrop"));
         Assert.That(note.gameObject.activeInHierarchy, Is.True);
+        Assert.That(DistanceFromPlayer(note), Is.InRange(2.7f, 4f));
+        var towardFile = Vector3.ProjectOnPlane(note.transform.position - Camera.main.transform.position, Vector3.up);
+        Assert.That(Vector3.Dot(note.transform.forward, towardFile.normalized), Is.GreaterThan(0.95f),
+            "The practice file should show its face, not its thin side, after turning toward the monitor.");
         Assert.That(practice.gameObject.activeInHierarchy, Is.False);
         yield return null;
         Assert.That(Camera.main.transform.Find("Tutorial Guide Canvas"), Is.Null);
@@ -89,6 +127,15 @@ public sealed class ChapterFlowTests
         var command = waypoint.Find("Callout/Action").GetComponent<Text>();
         Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.True);
         Assert.That(command.text, Does.Contain("GRIP"));
+        Assert.That(waypoint.Find("Pointer").gameObject.activeSelf, Is.False);
+        var frame = (RectTransform)note.transform.Find("Interaction Border");
+        var color = frame.Find("Edge 0").GetComponent<Image>().color;
+        Assert.That(color.r, Is.GreaterThan(color.g));
+        Assert.That(color.g, Is.GreaterThan(color.b));
+        Assert.That(waypoint.Find("Leader").GetComponent<Image>().color, Is.EqualTo(color));
+        var contact = frame.InverseTransformPoint(waypoint.Find("Leader").position);
+        Assert.That(Mathf.Abs(contact.x), Is.EqualTo(frame.rect.width * 0.5f).Within(0.002f));
+        Assert.That(contact.y, Is.EqualTo(frame.rect.yMax).Within(0.002f));
 
         var manager = Object.FindFirstObjectByType<XRInteractionManager>();
         var grab = note.GetComponent<XRGrabInteractable>();
@@ -104,6 +151,8 @@ public sealed class ChapterFlowTests
         Object.Destroy(hand.gameObject);
         Assert.That(Step(tutorial), Is.EqualTo("EnterFolder"));
         Assert.That(practice.gameObject.activeInHierarchy, Is.True);
+        Assert.That(DistanceFromPlayer(practice), Is.InRange(2.7f, 4.5f));
+        Assert.That(WallText(), Does.Contain("Grab & Drop"), "Keep the completed order visible during the handoff.");
         Assert.That(documents.gameObject.activeInHierarchy, Is.False);
         Call(controller, "Open", practice, true);
         yield return Navigation(navigator);
@@ -111,8 +160,10 @@ public sealed class ChapterFlowTests
         Assert.That(Step(tutorial), Is.EqualTo("DropIntoFolder"));
         Assert.That(note.gameObject.scene, Is.EqualTo(SceneManager.GetActiveScene()));
         Assert.That(documents.gameObject.activeInHierarchy, Is.True);
+        Assert.That(DistanceFromPlayer(note), Is.GreaterThan(2.7f));
+        Assert.That(DistanceFromPlayer(documents), Is.GreaterThan(2.7f));
         var pad = Find(RuntimeType("FolderExitPad"));
-        Assert.That(pad.gameObject.activeInHierarchy, Is.False, "The exit pad is introduced only in step 6.");
+        Assert.That(pad.gameObject.activeInHierarchy, Is.False, "The exit pad is introduced only after extraction.");
         yield return Store(note, documents);
         yield return null;
         Assert.That(Step(tutorial), Is.EqualTo("ExtractFile"));
@@ -120,6 +171,8 @@ public sealed class ChapterFlowTests
         yield return null;
         Assert.That(Step(tutorial), Is.EqualTo("ExtractFile"), "Opening the window is not extraction.");
         Assert.That(command.text, Does.Contain("DRAG"));
+        var icon = Find(RuntimeType("FolderDesktopIcon"));
+        Assert.That(icon.transform.Find("Frame 0").GetComponent<Image>().color, Is.EqualTo(color));
         var ray = CreateRay();
         Assert.That((bool)Call(controller, "TryExtractFile", note, ray,
             documents.transform.position + Vector3.back * 2f + Vector3.up * 0.5f), Is.True);
@@ -157,7 +210,14 @@ public sealed class ChapterFlowTests
         Assert.That(All(FileType).Count(), Is.EqualTo(12));
         Assert.That(All(FolderType).Count(), Is.EqualTo(37));
         Assert.That(Get<bool>(Find(OrdersType), "hasStarted"), Is.False);
+        var reveal = Camera.main.transform.Find("Scene Fade").GetComponent<Image>();
+        Assert.That(reveal.color.a, Is.GreaterThan(0f), "Level One should start behind the fade.");
+        yield return new WaitForSecondsRealtime(0.8f);
+        Assert.That(reveal.color.a, Is.Zero);
     }
+
+    static float DistanceFromPlayer(Component item) =>
+        Vector3.ProjectOnPlane(item.transform.position - Camera.main.transform.position, Vector3.up).magnitude;
 
     [UnityTest]
     public IEnumerator LastFileLocksImmediatelyFinishesAnimationAndPreservesTheSharedComputer()
@@ -233,6 +293,10 @@ public sealed class ChapterFlowTests
         Assert.That(button.GetComponentInChildren<Text>().text, Is.EqualTo("Proceed to Level 2"));
         button.onClick.Invoke();
         button.onClick.Invoke();
+        Assert.That(button.interactable, Is.False);
+        Assert.That(button.transform.localScale.x, Is.LessThan(1f), "The press must render before loading starts.");
+        yield return null;
+        Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo("Assets/Scenes/transition.unity"));
         var deadline = Time.unscaledTime + 10f;
         while ((Locked || !next.enabled) && Time.unscaledTime < deadline)
             yield return null;

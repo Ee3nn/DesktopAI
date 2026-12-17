@@ -50,14 +50,7 @@ public sealed class DesktopWindow : MonoBehaviour
     public static DesktopWindow ConfigureStatus(Canvas canvas, string title, Action closed)
     {
         var window = Configure(canvas, title, closed);
-        var background = (RectTransform)canvas.transform.Find("Desktop");
-        DesktopUiStyle.Card(background, DesktopUiStyle.StatusPanel).raycastTarget = true;
-        foreach (var shadow in background.GetComponents<Shadow>())
-            shadow.enabled = false;
-        DesktopUiStyle.RoundedBorder(background, DesktopUiStyle.StatusBorder);
-        DesktopUiStyle.CornerBrackets(background, DesktopUiStyle.HoloCyan, 16f, 2f);
         var header = canvas.transform.Find("Header");
-        header.GetComponent<Image>().color = Color.clear;
         var left = new Vector2(0f, 0.5f);
         DesktopUiStyle.Hairline(header, "Title Index", left, left, new Vector2(22f, 0f),
             new Vector2(5f, 32f), DesktopUiStyle.Accent);
@@ -72,7 +65,7 @@ public sealed class DesktopWindow : MonoBehaviour
         window.title.font = DesktopUiStyle.DisplayFont;
         window.title.fontSize = 34;
         window.title.fontStyle = FontStyle.Normal;
-        DesktopUiStyle.TextShadow(window.title.rectTransform);
+        DesktopUiStyle.TextGlow(window.title.rectTransform, 0.11f, 0.82f);
         var controls = DesktopUiStyle.Rect(header, "Controls", Vector2.one, Vector2.one,
             new Vector2(-12f, -8f), new Vector2(204f, 64f));
         DesktopUiStyle.Card(controls, DesktopUiStyle.StatusTile);
@@ -112,17 +105,14 @@ public sealed class DesktopWindow : MonoBehaviour
         var paper = DesktopUiStyle.Rect(m_Rect, "Desktop", Vector2.one * 0.5f,
             Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
         Stretch(paper, Vector2.zero, Vector2.zero);
-        var background = Solid(paper, DesktopUiStyle.Paper);
-        background.raycastTarget = true;
-        DesktopUiStyle.Border(paper, DesktopUiStyle.Accent, 2f);
+        DesktopUiStyle.InvisibleSurface(paper);
         paper.SetAsFirstSibling();
-        DesktopUiStyle.DropShadow(paper);
 
         var header = DesktopUiStyle.Rect(m_Rect, "Header", new Vector2(0.5f, 1f),
             new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, TitleHeight));
         header.anchorMin = new Vector2(0f, 1f);
         header.anchorMax = Vector2.one;
-        Solid(header, DesktopUiStyle.Header);
+        Solid(header, Color.clear);
         var titleRect = DesktopUiStyle.Rect(header, "Title", Vector2.one * 0.5f,
             Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
         Stretch(titleRect, new Vector2(24f, 0f), new Vector2(256f, 0f));
@@ -190,6 +180,7 @@ public sealed class DesktopWindow : MonoBehaviour
     public static Text Label(RectTransform rect, int fontSize, TextAnchor alignment = TextAnchor.MiddleLeft)
     {
         var text = DesktopUiStyle.Label(rect, fontSize, DesktopUiStyle.Ink, alignment);
+        DesktopUiStyle.TextGlow(rect, 0.08f, 0.88f);
         text.resizeTextForBestFit = false;
         text.fontStyle = FontStyle.Normal;
         return text;

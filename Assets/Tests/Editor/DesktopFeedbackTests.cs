@@ -52,6 +52,13 @@ public sealed class DesktopFeedbackTests
         yield return null;
         var label = folder.transform.Find("Projected Label");
         var fileLabel = file.transform.Find("Projected Label");
+        foreach (var root in new[] { label, fileLabel })
+        {
+            var card = root.Find("Label Card").GetComponent<Image>();
+            Assert.That(card.color.maxColorComponent, Is.LessThan(0.1f));
+            Assert.That(card.color.a, Is.InRange(0.4f, 0.8f));
+            Assert.That(card.GetComponentsInChildren<Image>(), Has.Length.EqualTo(1), "No blue frame or index.");
+        }
         var baseScale = label.lossyScale.x;
         var fileScale = fileLabel.lossyScale.x;
         Assert.That(label.Find("Label Card/Name").GetComponent<Text>().fontSize, Is.EqualTo(34));

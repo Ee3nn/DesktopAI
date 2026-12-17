@@ -218,7 +218,9 @@ public sealed class DesktopUpgradeTests
         yield return null;
         Assert.That(Path, Is.EqualTo("Desktop/Schoolwork/Math"));
         m_Navigator.transform.Find("Return Destinations/Return 0").GetComponent<Button>().onClick.Invoke();
-        yield return null;
+        var deadline = Time.unscaledTime + 5f;
+        while ((bool)NavigatorType.GetProperty("isTransitioning").GetValue(m_Navigator) && Time.unscaledTime < deadline)
+            yield return null;
         Assert.That(Path, Is.EqualTo("Desktop"));
     }
 

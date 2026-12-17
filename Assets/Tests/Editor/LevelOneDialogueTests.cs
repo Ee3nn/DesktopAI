@@ -188,6 +188,40 @@ public sealed class LevelOneDialogueTests
     }
 
     [UnityTest]
+    public IEnumerator UnskippedDialogueAllowsSpeechAndReadingTimeThenFadesIntoTheNextLine()
+    {
+        const string greeting = "Agent: Check the photos, then move them.";
+        var settings = new SerializedObject(m_Orders);
+        settings.FindProperty("m_GreetingSubtitle").stringValue = greeting;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+        yield return BeginDialogue();
+        var text = Caption.Find("Dialogue").GetComponent<Text>();
+        var opacity = Caption.GetComponent<CanvasGroup>();
+        Time.timeScale = 0f;
+        var start = Time.unscaledTime;
+        var fading = false;
+        while (text.text == greeting && Time.unscaledTime - start < 7f)
+        {
+            if (Time.unscaledTime - start < 4.3f)
+                Assert.That(opacity.alpha, Is.EqualTo(1f), "Six spoken words plus at least two seconds to read.");
+            fading |= opacity.alpha > 0f && opacity.alpha < 1f;
+            yield return null;
+        }
+        var greetingTime = Time.unscaledTime - start;
+        Assert.That(greetingTime, Is.InRange(4.8f, 6.5f));
+        Assert.That(fading, Is.True);
+        Assert.That(text.text, Is.EqualTo("Silent order 0"));
+        Assert.That(opacity.alpha, Is.EqualTo(1f));
+        Assert.That(VisibleObjectives, Is.Zero);
+        start = Time.unscaledTime;
+        while (Caption.gameObject.activeSelf && Time.unscaledTime - start < 6f)
+            yield return null;
+        Assert.That(Time.unscaledTime - start, Is.InRange(3.5f, greetingTime - 0.5f));
+        Assert.That(VisibleObjectives, Is.EqualTo(1));
+        Assert.That(Index, Is.Zero, "Finishing dialogue reveals an order; it must not complete it.");
+    }
+
+    [UnityTest]
     public IEnumerator SubtitlesStayWorldUprightWhenHeadRolls()
     {
         yield return BeginDialogue();

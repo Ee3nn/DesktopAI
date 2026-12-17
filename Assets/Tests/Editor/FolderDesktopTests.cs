@@ -62,10 +62,13 @@ public sealed class FolderDesktopTests
         Assert.That(canvas.Find("Workspace").GetComponentsInChildren(IconType, true).Length, Is.EqualTo(1));
         Assert.That(canvas.Find("Workspace").GetComponentsInChildren(IconType, true)[0]
             .GetComponent<Image>().raycastTarget, Is.True);
-        Assert.That(canvas.Find("Desktop").GetComponent<Image>().color.a, Is.EqualTo(0.45f));
-        Assert.That(canvas.Find("Desktop").GetComponent<Outline>().enabled, Is.False,
-            "An outline must not repeatedly fill a translucent panel.");
+        var surface = canvas.Find("Desktop").GetComponent<Image>();
+        Assert.That(surface.color.a, Is.Zero);
+        Assert.That(surface.raycastTarget, Is.True);
         Assert.That(canvas.Find("Drag Hint").GetComponent<Text>().text, Does.Contain("Drag outside"));
+        DesktopTestAccess.Invoke(ControllerType, "ShowDragHint", controller, true, true);
+        Assert.That(surface.GetComponentsInChildren<Graphic>(), Has.Length.EqualTo(1),
+            "Dragging must not bring the outer window border back.");
         Assert.That(canvas.Find("Header/Title").GetComponent<Text>().color, Is.EqualTo(Color.white));
         Assert.That(canvas.Find("Workspace").GetComponentsInChildren(IconType, true)[0]
             .GetComponent<Image>().color.a, Is.EqualTo(0.3f));
@@ -524,9 +527,7 @@ public sealed class FolderDesktopTests
         foreach (var child in canvas.GetComponentsInChildren<Transform>())
             child.gameObject.layer = 30;
         Canvas.ForceUpdateCanvases();
-        var style = Type.GetType("DesktopUiStyle, Assembly-CSharp", true);
-        Assert.That(canvas.Find("Desktop").GetComponent<Image>().color,
-            Is.EqualTo((Color)style.GetField("StatusPanel").GetValue(null)));
+        Assert.That(canvas.Find("Desktop").GetComponent<Image>().color.a, Is.Zero);
         var icons = canvas.Find("Workspace").GetComponentsInChildren(IconType);
         Assert.That(icons.Length, Is.EqualTo(6));
         foreach (var icon in icons)

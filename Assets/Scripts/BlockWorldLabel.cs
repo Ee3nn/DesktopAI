@@ -88,7 +88,7 @@ public sealed class BlockWorldLabel : MonoBehaviour
         if (!card.TryGetComponent<Canvas>(out m_Canvas))
             m_Canvas = card.gameObject.AddComponent<Canvas>();
         m_Canvas.renderMode = RenderMode.WorldSpace;
-        var background = DesktopUiStyle.Card(card, DesktopUiStyle.HoloGlass);
+        var background = DesktopUiStyle.Card(card, DesktopUiStyle.Nameplate);
         foreach (var shadow in card.GetComponents<Shadow>())
             shadow.enabled = false;
         if (Application.isPlaying && (m_FolderCollider != null || m_IsBin))
@@ -98,17 +98,13 @@ public sealed class BlockWorldLabel : MonoBehaviour
                 raycaster = card.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
             raycaster.checkFor3DOcclusion = true;
         }
-        DesktopUiStyle.RoundedBorder(card, DesktopUiStyle.StatusBorder);
-        var left = new Vector2(0f, 0.5f);
-        DesktopUiStyle.Hairline(card, "Index", left, left, Vector2.zero, new Vector2(5f, 48f),
-            m_IsBin ? DesktopUiStyle.Alert : m_FolderCollider != null ? DesktopUiStyle.Accent : DesktopUiStyle.HoloDim);
-
+        DisableChild(card, "Panel Border");
+        DisableChild(card, "Index");
         DisableChild(card, "Type Badge");
         DisableChild(card, "Detail");
         m_Title = DesktopUiStyle.HeadingLabel(DesktopUiStyle.Rect(card, "Name",
             Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero,
-            new Vector2(CardSize.x - 44f, 76f)), 34, Color.white, TextAnchor.MiddleCenter, false);
-        DesktopUiStyle.TextShadow(m_Title.rectTransform);
+            new Vector2(CardSize.x - 44f, 76f)), 34, Color.white, TextAnchor.MiddleCenter);
     }
 
     void UpdateLabel()

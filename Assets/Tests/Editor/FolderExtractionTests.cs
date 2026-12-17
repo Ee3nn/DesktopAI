@@ -283,8 +283,7 @@ public sealed class FolderExtractionTests
         var pad = (Component)Object.FindFirstObjectByType(PadType);
         Assert.That(pad.transform.localScale.x, Is.EqualTo(pad.transform.localScale.z));
         Assert.That(pad.transform.localScale.x, Is.EqualTo(1.15f));
-        Assert.That(pad.transform.Find("Exit Visual/Return Glyph").GetComponent<MeshFilter>().sharedMesh.name,
-            Is.EqualTo("Exit Pad X"));
+        Assert.That(pad.GetComponent<BoxCollider>().enabled, Is.True);
         // Let the character controller settle on the new room's floor before measuring export.
         yield return new WaitForSeconds(0.5f);
         var playerPosition = Camera.main.transform.position;

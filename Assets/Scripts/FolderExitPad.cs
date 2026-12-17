@@ -7,21 +7,20 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 
 public sealed class FolderExitPad : MonoBehaviour
 {
-    static readonly Color IdleGlow = new(0.96f, 0.27f, 0.38f, 1f);
-    static readonly Color ActiveGlow = new(0.3f, 0.83f, 0.94f, 1f);
+    static readonly Color IdleGlow = new(0.12f, 0.89f, 0.51f);
+    static readonly Color ActiveGlow = new(0.53f, 1f, 0.76f);
 
     FolderSceneNavigator m_Navigator;
     XROrigin m_Origin;
     bool m_WasInside;
     Material m_BaseMaterial;
-    Material m_DeckMaterial;
     Material m_RimMaterial;
-    Material m_GlyphMaterial;
     Material m_HaloMaterial;
     Material m_UpperHaloMaterial;
     Transform m_Halo;
     Transform m_UpperHalo;
     Transform m_Label;
+    RectTransform m_Sweep;
     readonly List<Mesh> m_Meshes = new();
 
     public void Initialize(FolderSceneNavigator navigator, Transform head)
@@ -99,16 +98,12 @@ public sealed class FolderExitPad : MonoBehaviour
         var lit = Shader.Find("Universal Render Pipeline/Lit");
         var unlit = Shader.Find("Universal Render Pipeline/Unlit");
         if (lit == null || unlit == null)
-            return;
+            throw new System.InvalidOperationException("The exit projector requires the URP Lit and Unlit shaders.");
 
         m_BaseMaterial = new Material(lit) { name = "Exit Pad Base", color = new Color(0.09f, 0.14f, 0.21f, 1f) };
         m_BaseMaterial.SetFloat("_Metallic", 0.45f);
         m_BaseMaterial.SetFloat("_Smoothness", 0.65f);
-        m_DeckMaterial = new Material(lit) { name = "Exit Pad Deck", color = new Color(0.05f, 0.08f, 0.13f, 1f) };
-        m_DeckMaterial.SetFloat("_Metallic", 0.2f);
-        m_DeckMaterial.SetFloat("_Smoothness", 0.8f);
         m_RimMaterial = new Material(unlit) { name = "Exit Pad Rim", color = IdleGlow };
-        m_GlyphMaterial = new Material(unlit) { name = "Exit Pad Glyph", color = new Color(1f, 1f, 1f, 0.95f) };
         m_HaloMaterial = CreateTransparentUnlit("Exit Pad Halo", new Color(IdleGlow.r, IdleGlow.g, IdleGlow.b, 0.55f));
         m_UpperHaloMaterial = CreateTransparentUnlit("Exit Pad Halo Upper", new Color(IdleGlow.r, IdleGlow.g, IdleGlow.b, 0.45f));
 
@@ -122,12 +117,7 @@ public sealed class FolderExitPad : MonoBehaviour
             1f / Mathf.Max(Mathf.Abs(s.z), 0.0001f));
 
         AddPart(visual, "Pad Base", CreateBeveledDisc(28, 0.57f, 0.53f, -0.03f, 0.025f), m_BaseMaterial);
-        AddPart(visual, "Pad Deck", CreateFlatDisc(28, 0.46f, 0.026f), m_DeckMaterial);
-        AddPart(visual, "Pad Rim", CreateFlatRing(36, 0.465f, 0.525f, 0.028f), m_RimMaterial);
-        AddPart(visual, "Pad Inner Ring", CreateFlatRing(36, 0.34f, 0.36f, 0.029f), m_GlyphMaterial);
-
-        var glyph = AddPart(visual, "Return Glyph", CreateExitCrossMesh(0.031f), m_GlyphMaterial);
-        glyph.localRotation = Quaternion.Euler(0f, 45f, 0f);
+        AddPart(visual, "Pad Rim", CreateFlatRing(36, 0.49f, 0.525f, 0.028f), m_RimMaterial);
 
         m_Halo = AddPart(visual, "Pad Halo", CreateFlatRing(36, 0.47f, 0.51f, 0f), m_HaloMaterial);
         m_Halo.localPosition = new Vector3(0f, 0.05f, 0f);
@@ -142,31 +132,30 @@ public sealed class FolderExitPad : MonoBehaviour
         var labelObj = new GameObject("Exit Label", typeof(RectTransform), typeof(Canvas),
             typeof(TrackedDeviceGraphicRaycaster));
         labelObj.transform.SetParent(parent, false);
-        labelObj.transform.localPosition = new Vector3(0f, 0.72f, 0f);
-        labelObj.transform.localScale = Vector3.one * 0.0016f;
+        labelObj.transform.localPosition = new Vector3(0f, 1.18f, 0f);
+        labelObj.transform.localScale = Vector3.one * 0.0026f;
         var rect = (RectTransform)labelObj.transform;
-        rect.sizeDelta = new Vector2(300f, 112f);
+        rect.sizeDelta = ExitSignGraphic.Size;
         var canvas = labelObj.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.sortingOrder = 60;
-        var bg = DesktopUiStyle.Card(rect, DesktopUiStyle.StatusPanel);
+        var bg = labelObj.AddComponent<Image>();
+        bg.color = new Color(0.035f, 0.70f, 0.35f, 0.67f);
         bg.raycastTarget = true;
-        DesktopUiStyle.RoundedBorder(rect, DesktopUiStyle.StatusBorder);
-        DesktopUiStyle.CornerBrackets(rect, DesktopUiStyle.HoloCyan, 14f, 2f);
         var button = labelObj.AddComponent<Button>();
         DesktopUiStyle.ConfigureButton(button, bg, true);
         button.onClick.AddListener(Exit);
-        var title = DesktopWindow.Label(DesktopUiStyle.Rect(rect, "Text", new Vector2(0.5f, 1f),
-            new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(276f, 48f)), 38, TextAnchor.MiddleCenter);
-        title.font = DesktopUiStyle.DisplayFont;
+        var center = Vector2.one * 0.5f;
+        var icon = DesktopUiStyle.Rect(rect, "Running Exit", center, center, Vector2.zero, rect.sizeDelta);
+        icon.gameObject.AddComponent<ExitSignGraphic>().raycastTarget = false;
+        var title = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(rect, "Text", center, center,
+            new Vector2(0f, -137f), new Vector2(300f, 140f)), 112, Color.white, TextAnchor.MiddleCenter);
         title.text = "EXIT";
-        title.color = Color.white;
-        DesktopUiStyle.TextShadow(title.rectTransform);
-        var hint = DesktopWindow.Label(DesktopUiStyle.Rect(rect, "Hint", new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(276f, 34f)), 20, TextAnchor.MiddleCenter);
-        hint.font = DesktopUiStyle.TelemetryFont;
-        hint.text = "STEP ON OR TRIGGER";
-        hint.color = DesktopUiStyle.HoloCyan;
+        title.verticalOverflow = VerticalWrapMode.Overflow;
+        title.horizontalOverflow = HorizontalWrapMode.Overflow;
+        DesktopUiStyle.TextGlow(title.rectTransform, 0.12f, 1f, IdleGlow);
+        m_Sweep = DesktopUiStyle.Hairline(rect, "Scan", center, center, Vector2.zero,
+            new Vector2(rect.sizeDelta.x, 3f), new Color(0.65f, 1f, 0.83f, 0.24f)).rectTransform;
         m_Label = labelObj.transform;
     }
 
@@ -183,8 +172,10 @@ public sealed class FolderExitPad : MonoBehaviour
         UpdateHalo(m_UpperHalo, m_UpperHaloMaterial, upperPhase, targetAccent);
         if (m_Label != null && Camera.main != null)
         {
-            var bob = Mathf.Sin(Time.unscaledTime * 2.2f) * 0.03f;
-            m_Label.localPosition = new Vector3(0f, 0.72f + bob, 0f);
+            m_Label.gameObject.SetActive(m_Navigator == null || !m_Navigator.isChoosingReturn);
+            var bob = Mathf.Sin(Time.unscaledTime * 2.2f) * 0.014f;
+            m_Label.localPosition = new Vector3(0f, 1.18f + bob, 0f);
+            m_Sweep.anchoredPosition = Vector2.up * ((phase - 0.5f) * (ExitSignGraphic.Size.y - 3f));
             var direction = Vector3.ProjectOnPlane(m_Label.position - Camera.main.transform.position, Vector3.up);
             if (direction.sqrMagnitude > 0.0001f)
                 m_Label.rotation = Quaternion.LookRotation(direction, Vector3.up);
@@ -198,11 +189,11 @@ public sealed class FolderExitPad : MonoBehaviour
     {
         if (halo == null || material == null)
             return;
-        halo.localPosition = new Vector3(0f, Mathf.Lerp(0.04f, 0.44f, phase), 0f);
-        var scale = Mathf.Lerp(0.98f, 1.09f, phase);
+        halo.localPosition = new Vector3(0f, Mathf.Lerp(0.04f, 0.65f, phase), 0f);
+        var scale = Mathf.Lerp(1f, 0.74f, phase);
         halo.localScale = new Vector3(scale, 1f, scale);
         var fade = Mathf.Sin(phase * Mathf.PI);
-        material.color = new Color(accent.r, accent.g, accent.b, fade * 0.58f);
+        material.color = new Color(accent.r, accent.g, accent.b, fade * 0.32f);
     }
 
     Transform AddPart(Transform parent, string name, Mesh mesh, Material material)
@@ -274,27 +265,6 @@ public sealed class FolderExitPad : MonoBehaviour
         return mesh;
     }
 
-    static Mesh CreateFlatDisc(int segments, float radius, float y)
-    {
-        var vertices = new Vector3[segments + 1];
-        var triangles = new int[segments * 3];
-        vertices[0] = new Vector3(0f, y, 0f);
-        for (var i = 0; i < segments; i++)
-        {
-            var angle = i * Mathf.PI * 2f / segments;
-            vertices[i + 1] = new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius);
-            triangles[i * 3] = 0;
-            triangles[i * 3 + 1] = 1 + (i + 1) % segments;
-            triangles[i * 3 + 2] = 1 + i;
-        }
-        var mesh = new Mesh { name = "Exit Pad Deck" };
-        mesh.vertices = vertices;
-        mesh.triangles = triangles;
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        return mesh;
-    }
-
     static Mesh CreateFlatRing(int segments, float innerRadius, float outerRadius, float y)
     {
         var vertices = new Vector3[segments * 2];
@@ -323,51 +293,13 @@ public sealed class FolderExitPad : MonoBehaviour
         return mesh;
     }
 
-    static Mesh CreateExitCrossMesh(float y)
-    {
-        // Symmetric plus mesh rotated 45 degrees by the caller to form a crisp non-overlapping X.
-        const float l = 0.22f;
-        const float w = 0.048f;
-        var vertices = new[]
-        {
-            new Vector3(-w, y,  w), // 0 center TL
-            new Vector3( w, y,  w), // 1 center TR
-            new Vector3( w, y, -w), // 2 center BR
-            new Vector3(-w, y, -w), // 3 center BL
-            new Vector3(-w, y,  l), // 4 top TL
-            new Vector3( w, y,  l), // 5 top TR
-            new Vector3( l, y,  w), // 6 right TR
-            new Vector3( l, y, -w), // 7 right BR
-            new Vector3( w, y, -l), // 8 bottom BR
-            new Vector3(-w, y, -l), // 9 bottom BL
-            new Vector3(-l, y, -w), // 10 left BL
-            new Vector3(-l, y,  w), // 11 left TL
-        };
-        var triangles = new[]
-        {
-            0, 1, 2, 0, 2, 3,       // center
-            4, 5, 1, 4, 1, 0,       // +Z arm
-            1, 6, 7, 1, 7, 2,       // +X arm
-            3, 2, 8, 3, 8, 9,       // -Z arm
-            11, 0, 3, 11, 3, 10,    // -X arm
-        };
-        var mesh = new Mesh { name = "Exit Pad X" };
-        mesh.vertices = vertices;
-        mesh.triangles = triangles;
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        return mesh;
-    }
-
     void OnDestroy()
     {
         foreach (var mesh in m_Meshes)
             if (mesh != null) Destroy(mesh);
         m_Meshes.Clear();
         if (m_BaseMaterial != null) Destroy(m_BaseMaterial);
-        if (m_DeckMaterial != null) Destroy(m_DeckMaterial);
         if (m_RimMaterial != null) Destroy(m_RimMaterial);
-        if (m_GlyphMaterial != null) Destroy(m_GlyphMaterial);
         if (m_HaloMaterial != null) Destroy(m_HaloMaterial);
         if (m_UpperHaloMaterial != null) Destroy(m_UpperHaloMaterial);
     }

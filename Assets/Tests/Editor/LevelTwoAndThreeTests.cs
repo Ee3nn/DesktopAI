@@ -305,12 +305,16 @@ public sealed class LevelTwoAndThreeTests
 
         // Phase 1: Daughter -> Trash Bin
         var shot = Find(FileType, "Screenshot 2026-12-1 221603.png");
+        var visor = Get<Component>(hud, "visor");
+        Assert.That(Get<Transform>(visor, "resolvedWaypointTarget"), Is.Null,
+            "The player is already on Desktop and must locate the screenshot independently.");
         Assert.That((bool)Call(bin, "Recycle", shot), Is.True);
         yield return null;
 
         // Phase 2: Mom -> C:/User/Pictures
         yield return DismissDialogueStartingWith("Mom: Oh no you don't!");
         yield return DismissDialogueStartingWith("Mom: Agent, override her!");
+        Assert.That(Get<Transform>(visor, "resolvedWaypointTarget"), Is.SameAs(bin.transform));
         Call(controller, "OpenBin", bin, true);
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, SafeDesktopPoint()), Is.True);
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User");
@@ -323,6 +327,9 @@ public sealed class LevelTwoAndThreeTests
         yield return ReturnToDesktop(navigator);
         var launcher = Find(FileType, "launcher.exe");
         Grab(ray, launcher);
+        yield return null;
+        Assert.That(Get<Transform>(visor, "resolvedWaypointTarget"), Is.Null,
+            "The arrow must not choose between recycling and returning the same file.");
         yield return EnterPath(controller, navigator, "This Computer", "D:", "Microsoft Games", "Minecraft");
         ray.EndManualInteraction();
         yield return null;
@@ -344,6 +351,8 @@ public sealed class LevelTwoAndThreeTests
         yield return DismissDialogueStartingWith("Dad: This whole mess started because YOU let her install WeChat!");
         yield return DismissDialogueStartingWith("Mom: Don't delete WeChat");
         yield return ReturnToDesktop(navigator);
+        Assert.That(Get<Transform>(visor, "resolvedWaypointTarget"), Is.SameAs(Find(FolderType, "This Computer").transform),
+            "Competing orders can still guide the player along a shared route.");
         yield return EnterPath(controller, navigator, "This Computer", "C:", "Program Files", "Wechat");
         var wechatExe = Find(FileType, "wechat.exe");
         Grab(ray, wechatExe);

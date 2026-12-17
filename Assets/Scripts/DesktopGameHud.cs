@@ -78,10 +78,13 @@ public sealed class DesktopGameHud : MonoBehaviour
     public DesktopVisorHud visor => m_Visor;
     internal bool hasActionMessage => m_MessageAction != null;
     internal bool hasDialogue => !string.IsNullOrWhiteSpace(m_DialogueSubtitle);
-    internal bool hasTutorialWaypoint => m_ObjectiveEntries.Count > 0 && m_ObjectiveEntries[0].waypoint != null;
+    internal bool isTutorial { get; private set; }
+    internal bool hasTutorialWaypoint => isTutorial && m_ObjectiveEntries.Count > 0 && m_ObjectiveEntries[0].waypoint != null;
 
     void OnEnable()
     {
+        // The HUD stays in the chapter scene even when a folder becomes the active scene.
+        isTutorial = gameObject.scene.path == LevelCompletionFlow.TutorialScenePath;
         if (!TryGetComponent(out m_FolderDesktop))
             m_FolderDesktop = gameObject.AddComponent<FolderDesktopController>();
         m_FolderDesktop.enabled = true;

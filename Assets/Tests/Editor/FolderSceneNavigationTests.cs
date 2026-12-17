@@ -860,7 +860,7 @@ public sealed class FolderSceneNavigationTests
         DesktopTestAccess.Invoke(ControllerType, "OpenBin", m_Controller, bin, true);
         yield return null;
         var targetShot = Find(FileType, "Screenshot 2026-12-1 221603.png");
-        Assert.That(Target().name, Is.EqualTo("File Icon " + targetShot.GetInstanceID()));
+        Assert.That(Target(), Is.Null, "The player must identify the right screenshot in the Trash Bin.");
         var decoyShot = Find(FileType, "Screenshot 2026-12-4 083435.png");
         Assert.That((bool)DesktopTestAccess.Invoke(ControllerType, "TryExtractFile", m_Controller,
             decoyShot, ray, bin.transform.position + Vector3.left * 1.4f + Vector3.up * 0.8f), Is.True);
@@ -892,7 +892,7 @@ public sealed class FolderSceneNavigationTests
         Assert.That(Path, Is.EqualTo("This Computer/D:/Microsoft Games/Minecraft"));
         var launcher = Find(FileType, "launcher.exe");
         yield return null;
-        Assert.That(Target(), Is.SameAs(launcher.transform));
+        Assert.That(Target(), Is.Null, "Once in the right room the arrow must not pick out the loose file.");
         ray.StartManualInteraction((UnityEngine.XR.Interaction.Toolkit.Interactables.IXRSelectInteractable)
             launcher.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>());
         yield return null;
@@ -901,6 +901,8 @@ public sealed class FolderSceneNavigationTests
         Assert.That(hud.transform.Find("Action Waypoint").GetComponent<Canvas>().enabled, Is.False);
         Pick(0, "Desktop");
         yield return WaitForNavigation();
+        yield return null;
+        Assert.That(Target(), Is.Null, "Arriving on Desktop must not prompt the player to release the file.");
         ray.EndManualInteraction();
         yield return null;
         yield return null;
@@ -919,6 +921,8 @@ public sealed class FolderSceneNavigationTests
         }
         Assert.That(Path, Is.EqualTo("This Computer/C:/Program Files/Wechat/userdata/chat-history/November/25th"));
         var jason = Find(FileType, "Jason.txt");
+        yield return null;
+        Assert.That(Target(), Is.Null, "The chat history window must not point out the requested file icon.");
         Assert.That((bool)DesktopTestAccess.Invoke(ControllerType, "TryExtractFile", m_Controller,
             jason, ray, Camera.main.transform.position + Camera.main.transform.forward * 1.2f), Is.True);
         yield return StepOnPad();

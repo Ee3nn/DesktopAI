@@ -36,7 +36,7 @@ public sealed class DesktopVisorHudTests
     }
 
     [UnityTest]
-    public IEnumerator VisorShowsOnlyCompactBudgetWhileGuidanceFollowsTheNextRoomInteraction()
+    public IEnumerator VisorShowsCompactBudgetAndOnlyABlueArrowToTheNextLocation()
     {
         var orders = (Behaviour)Object.FindFirstObjectByType(Type.GetType("LevelOneOrders, Assembly-CSharp", true));
         if (orders != null)
@@ -101,18 +101,25 @@ public sealed class DesktopVisorHudTests
         Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.True);
         foreach (var graphic in waypoint.GetComponentsInChildren<Graphic>(true))
             Assert.That(graphic.raycastTarget, Is.False, graphic.name);
-        var callout = waypoint.Find("Callout/Action").GetComponent<Text>();
-        Assert.That(callout.gameObject.activeInHierarchy, Is.True);
-        Assert.That(callout.text, Does.Contain("ENTER"));
+        AssertBlueArrowOnly(waypoint);
         var nameplate = (RectTransform)targetOnDesktop.Find("Projected Label/Label Card");
         Assert.That(Vector3.Distance(waypoint.position, nameplate.TransformPoint(Vector3.up * nameplate.rect.yMax)),
-            Is.LessThan(0.01f), "The leader must point to the actual folder, not a position on the visor.");
+            Is.LessThan(0.01f), "The arrow must point to the actual folder, not a position on the visor.");
 
         yield return DesktopTestAccess.EnterSchoolwork(m_Navigator);
         yield return new WaitForSecondsRealtime(0.25f);
         var targetInSchoolwork = (Transform)VisorType.GetProperty("resolvedWaypointTarget").GetValue(m_Visor);
         Assert.That(targetInSchoolwork, Is.Not.Null);
         Assert.That(targetInSchoolwork.name, Does.Contain("English"));
+        var controller = m_Hud.GetComponent(Type.GetType("FolderDesktopController, Assembly-CSharp", true));
+        var folder = targetInSchoolwork.GetComponent(Type.GetType("FolderDropTarget, Assembly-CSharp", true));
+        DesktopTestAccess.Invoke(controller.GetType(), "Open", controller, folder, true);
+        yield return null;
+        Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.False,
+            "Opening the destination folder ends navigation, even before the task is done.");
+        DesktopTestAccess.Invoke(controller.GetType(), "Close", controller);
+        yield return null;
+        Assert.That(VisorType.GetProperty("resolvedWaypointTarget").GetValue(m_Visor), Is.SameAs(targetInSchoolwork));
 
         SetSingleObjective("Recycle photo",
             "Go to: Desktop/Trash Bin\nDo: Drop photo1.png into Desktop/Trash Bin.");
@@ -120,7 +127,7 @@ public sealed class DesktopVisorHudTests
         var exitTarget = (Transform)VisorType.GetProperty("resolvedWaypointTarget").GetValue(m_Visor);
         Assert.That(exitTarget, Is.Not.Null);
         Assert.That(exitTarget.GetComponentInParent(Type.GetType("FolderExitPad, Assembly-CSharp", true)), Is.Not.Null);
-        Assert.That(callout.text, Does.Contain("EXIT PAD"));
+        AssertBlueArrowOnly(waypoint);
         SetSingleObjective("Recycle photo", string.Empty, true);
         yield return null;
         Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.False);
@@ -142,7 +149,7 @@ public sealed class DesktopVisorHudTests
             camera.transform.position - computer.position, Vector3.up).normalized);
         yield return null;
         var waypoint = m_Hud.transform.Find("Action Waypoint");
-        Assert.That(waypoint.Find("Callout").gameObject.activeSelf, Is.False);
+        AssertBlueArrowOnly(waypoint);
         Assert.That(waypoint.GetComponent<Canvas>().enabled, Is.True);
         var direction = camera.WorldToViewportPoint(waypoint.Find("Pointer").position);
         Assert.That(direction.z, Is.Positive);
@@ -185,6 +192,18 @@ public sealed class DesktopVisorHudTests
 
         Assert.That(visorTop, Is.LessThan(dialogueBottom),
             "Bottom visor telemetry must sit below the dialogue subtitle box when dialogue is open.");
+    }
+
+    static void AssertBlueArrowOnly(Transform waypoint)
+    {
+        var pointer = waypoint.Find("Pointer");
+        Assert.That(pointer.gameObject.activeInHierarchy, Is.True);
+        var arms = pointer.GetComponentsInChildren<Image>();
+        Assert.That(arms, Is.Not.Empty);
+        foreach (var arm in arms)
+            Assert.That(arm.color.b, Is.GreaterThan(arm.color.r));
+        Assert.That(waypoint.GetComponentsInChildren<Graphic>(), Is.EquivalentTo(arms),
+            "Regular levels should not show a tutorial leader, contact marker or action instructions.");
     }
 
     void SetSingleObjective(string text, string directions, bool completed = false)

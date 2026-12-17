@@ -129,7 +129,8 @@ public sealed class DesktopWallStatus : MonoBehaviour
                     new Vector2(0f, 1f), Vector2.zero, new Vector2(Width - 388f, 80f));
                 var label = DesktopWindow.Label(rect, 32);
                 var index = DesktopUiStyle.Hairline(m_Objectives, "Index " + i, new Vector2(0f, 1f),
-                    new Vector2(0f, 1f), Vector2.zero, new Vector2(5f, 30f), DesktopUiStyle.GuideAmber);
+                    new Vector2(0f, 1f), Vector2.zero, new Vector2(5f, 30f),
+                    m_Hud.isTutorial ? DesktopUiStyle.GuideAmber : DesktopUiStyle.Accent);
                 var strike = DesktopUiStyle.Rect(rect, "Strike", new Vector2(0f, 0.5f),
                     new Vector2(0f, 0.5f), Vector2.zero, new Vector2(rect.sizeDelta.x, 3f));
                 DesktopUiStyle.Card(strike, new Color(0.78f, 0.91f, 1f, 0.65f));

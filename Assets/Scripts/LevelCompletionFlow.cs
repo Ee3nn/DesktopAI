@@ -190,7 +190,7 @@ public sealed class LevelCompletionFlow : MonoBehaviour
         if (m_Navigator != null && m_Navigator.isTransitioning)
             return true;
         foreach (var file in FindObjectsByType<DesktopFileItem>(FindObjectsSortMode.None))
-            if (file.isBeingStored && !file.isStored && !file.isRecycled)
+            if (file.isBeingStored)
                 return true;
         foreach (var outline in FindObjectsByType<DesktopInteractionOutline>(FindObjectsSortMode.None))
             if (outline.isPlayingClickFeedback)

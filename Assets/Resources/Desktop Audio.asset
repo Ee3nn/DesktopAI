@@ -1,0 +1,80 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1eec0bb4c8a54b7b90085c797db2cc6a, type: 3}
+  m_Name: Desktop Audio
+  m_EditorClassIdentifier:
+  cooling: {fileID: 8300000, guid: e65e98f4499d5feda8c5da4c41a6d4d4, type: 3}
+  drive: {fileID: 8300000, guid: c17e03a25b6459409420adb34b1defbe, type: 3}
+  grab: {fileID: 8300000, guid: 44ee0d66f319513abd9d4190d33a6d42, type: 3}
+  drop: {fileID: 8300000, guid: fca80aa2a0855cffa421a32db0579b39, type: 3}
+  click: {fileID: 8300000, guid: 30bfc646dfef5779a5ccfea0f935a092, type: 3}
+  file: {fileID: 8300000, guid: 331e5fce76cc5c83ad41a430283bb876, type: 3}
+  recycle: {fileID: 8300000, guid: 96928a32821b5805a08b82699616d142, type: 3}
+  incoming: {fileID: 8300000, guid: afa08f9ccc145980bd3f201dcfe2f624, type: 3}
+  warning: {fileID: 8300000, guid: bfadcb879b49566ea4fb2bc0dbc94ca6, type: 3}
+  dialogue:
+  - subtitle: "Hi Agent, Could you help me organize my computer?"
+    clip: {fileID: 8300000, guid: 15b173320b295b8db22d131ffd3a6ae4, type: 3}
+  - subtitle: "Move all the literature essays into the English folder."
+    clip: {fileID: 8300000, guid: ec5c5cf2b4ee5b148d4a70e487b4d5aa, type: 3}
+  - subtitle: "Within the math folder, move all the files into their corresponding file type folders."
+    clip: {fileID: 8300000, guid: df4a3b4170e75080a058234f2f7d629a, type: 3}
+  - subtitle: "Delete both desktop screenshots by dropping them into the Trash Bin."
+    clip: {fileID: 8300000, guid: cc281e46a90255348bca25905e5ea0b1, type: 3}
+  - subtitle: "Mom: She rushed to empty her screen when I walked past. Pull Screenshot 2026-12-1 221603.png out of the Trash Bin and leave it on the Desktop so I can check the timestamp."
+    clip: {fileID: 8300000, guid: 7c88d0ff91f4598595f818d04f8509a0, type: 3}
+  - subtitle: "Dad: I knew that laptop fan wasn't running for homework. Bring Minecraft's launcher.exe out to the Desktop so I can see what she stayed up playing."
+    clip: {fileID: 8300000, guid: 2f6477deece1553f92f7693ea53df29e, type: 3}
+  - subtitle: "Mom: Hold on, I hear her coming upstairs\u2014quick, bring Jason.txt from her November 25th WeChat chat history onto the Desktop so we can read it later!"
+    clip: {fileID: 8300000, guid: 96faab0a09e55776b42520be1bbe7791, type: 3}
+  - subtitle: "Daughter: Wait... why is my deleted screenshot back on my Desktop?! And who dragged Minecraft and Jason's chat out here?!"
+    clip: {fileID: 8300000, guid: 8319748c671c5e73b6d2ea2bb532175f, type: 3}
+  - subtitle: "Mom: Don't look at me\u2014your father insisted on checking your games first!"
+    clip: {fileID: 8300000, guid: 23bda40febfa597299241f184f5a52b7, type: 3}
+  - subtitle: "Dad: You're the one who dug through her Trash Bin and WeChat! Agent, don't listen to either of them\u2014stand by for MY orders."
+    clip: {fileID: 8300000, guid: 52e601890df156e28ae1a700ca308b3e, type: 3}
+  - subtitle: "Daughter: This is MY computer! Agent, throw Screenshot 2026-12-1 221603.png right back into the Trash Bin!"
+    clip: {fileID: 8300000, guid: 1dbf2d65ff185f5495769a4c016d5994, type: 3}
+  - subtitle: "Mom: Oh no you don't! That screenshot has a 10:16 PM timestamp!"
+    clip: {fileID: 8300000, guid: 554d422f71285c61b49166b42858f0ef, type: 3}
+  - subtitle: "Mom: Agent, override her! Pull Screenshot 2026-12-1 221603.png back out of the Trash Bin and store it in C:/User/Pictures!"
+    clip: {fileID: 8300000, guid: 3ae42dad8d215fada8c222f4fa5df8ce, type: 3}
+  - subtitle: "Dad: Enough about the screenshot\u2014Minecraft is why her math grades slipped! Agent, drag launcher.exe into the Trash Bin!"
+    clip: {fileID: 8300000, guid: cbf8e89901815ab6b072201fa98fa40f, type: 3}
+  - subtitle: "Daughter: Don't you dare delete my game! Agent, return launcher.exe to the Minecraft folder!"
+    clip: {fileID: 8300000, guid: e7c9e91fddb454bd98ec430abe7b623b, type: 3}
+  - subtitle: "Daughter: Are you serious?! You actually sided with Dad and trashed my launcher?!"
+    clip: {fileID: 8300000, guid: dd0da6f37d755a51b5d71c212ed21093, type: 3}
+  - subtitle: "Dad: Unbelievable! Even the computer is covering for her!"
+    clip: {fileID: 8300000, guid: d3861dfe61f956c4bae99d90350e8291, type: 3}
+  - subtitle: "Mom: Forget the game\u2014who is Jason?! Agent, file Jason.txt into C:/User/Documents so I can read the whole log!"
+    clip: {fileID: 8300000, guid: b1e05721bc2054b6b86e0d81b7c81712, type: 3}
+  - subtitle: "Daughter: That's a private conversation, Mom! Agent, throw Jason.txt into the Trash Bin right now!"
+    clip: {fileID: 8300000, guid: 1a62bec58a56500791c8412b179ca25a, type: 3}
+  - subtitle: "Daughter: Mom, you promised you wouldn't read my messages!"
+    clip: {fileID: 8300000, guid: a374a3803e545bfa9b5eb5453ef496cf, type: 3}
+  - subtitle: "Mom: Why are you hiding a chat log if there's nothing wrong in it?!"
+    clip: {fileID: 8300000, guid: 0e83069467c657f898690dc51a2e7c20, type: 3}
+  - subtitle: "Dad: This whole mess started because YOU let her install WeChat! Agent, go to C:/Program Files/Wechat and drop wechat.exe into the Trash Bin!"
+    clip: {fileID: 8300000, guid: 2104b1380d6555779b5c33a84f31a7fb, type: 3}
+  - subtitle: "Mom: Don't delete WeChat\u2014that's how she texts me after school! Agent, back up wechat.exe into Wechat/userdata/files!"
+    clip: {fileID: 8300000, guid: 6805e497a734535d9d17f5fb124e2a34, type: 3}
+  - subtitle: "Mom: Great\u2014now how is she supposed to message me when she's late?!"
+    clip: {fileID: 8300000, guid: 1091152d34115cc195f8e212fee6450a, type: 3}
+  - subtitle: "Dad: You're lecturing me about boundaries and then backing up the exact app you were spying on!"
+    clip: {fileID: 8300000, guid: 2b807f2824a45af5acbe7b329446d6ba, type: 3}
+  - subtitle: "Daughter: STOP ALL OF THIS! Agent, get Screenshot 2026-12-1 221603.png out of C:/User/Pictures and drop it in the Trash Bin!"
+    clip: {fileID: 8300000, guid: 29b4bf5cea0c5c8fafc0a914bb136e2a, type: 3}
+  - subtitle: "Mom: Agent, ignore her\u2014bring ShakespeareLitEssay.docx out of Schoolwork/English onto the Desktop so I can check her homework!"
+    clip: {fileID: 8300000, guid: 3c08e108886b5b4b9f5edac0eb7b0bda, type: 3}
+  - subtitle: "Dad: No! Bring Pre-Cal Notes.docx out of Schoolwork/Math/Documents onto the Desktop right now!"
+    clip: {fileID: 8300000, guid: 91cece90410b5fdca05364e2c604e192, type: 3}

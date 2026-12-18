@@ -1,11 +1,17 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
 public sealed class RecycleBin : MonoBehaviour
 {
+    const float RimHeight = 0.805f;
+    const float IntakeTop = RimHeight + 1.25f;
+    const float IntakeHalfWidth = 0.30f;
+    const float SuctionDuration = 0.55f;
     static readonly HashSet<RecycleBin> ActiveBins = new();
     readonly List<DesktopFileItem> m_Files = new();
+    Lattice.Lattice m_Lattice;
     int m_ContentsVersion;
 
     public int recycledCount => m_Files.Count;
@@ -36,19 +42,28 @@ public sealed class RecycleBin : MonoBehaviour
         ActiveBins.Add(this);
     }
 
-    void OnDisable() => ActiveBins.Remove(this);
+    void OnDisable()
+    {
+        ActiveBins.Remove(this);
+        StopAllCoroutines();
+        foreach (var file in m_Files)
+            if (file != null && file.isRecycled && file.gameObject.activeSelf)
+                file.gameObject.SetActive(false);
+    }
 
     public bool ContainsDropPoint(Vector3 position)
     {
         var local = transform.InverseTransformPoint(position);
-        if (local.y < 0.1f || local.y > 1.02f) return false;
-        var halfWidth = Mathf.Lerp(0.215f, 0.3f, Mathf.InverseLerp(0.1f, 0.76f, local.y));
-        return Mathf.Abs(local.x) <= halfWidth && Mathf.Abs(local.z) <= halfWidth;
+        return local.y >= RimHeight && local.y <= IntakeTop &&
+            Mathf.Abs(local.x) <= IntakeHalfWidth && Mathf.Abs(local.z) <= IntakeHalfWidth;
     }
 
-    public static bool TryRecycleNearest(DesktopFileItem file)
+    public static bool TryRecycleNearest(DesktopFileItem file) =>
+        file != null && !file.isGrabbed && TryAttractNearest(file);
+
+    internal static bool TryAttractNearest(DesktopFileItem file)
     {
-        if (file == null || !file.isActiveAndEnabled || file.isGrabbed || file.isBeingStored ||
+        if (LevelCompletionFlow.gameplayLocked || file == null || !file.isActiveAndEnabled ||
             !file.canBeAttracted)
             return false;
         RecycleBin nearest = null;
@@ -61,17 +76,63 @@ public sealed class RecycleBin : MonoBehaviour
             var candidate = (bin.transform.position - file.transform.position).sqrMagnitude;
             if (candidate < distance) { nearest = bin; distance = candidate; }
         }
-        return nearest != null && nearest.Recycle(file);
+        if (nearest == null)
+            return false;
+        if (nearest.m_Lattice == null)
+        {
+            nearest.m_Lattice = DesktopFileItem.PrepareSuctionLattice(nearest.transform, null, 0.25f);
+            var lattice = nearest.m_Lattice.transform;
+            lattice.localPosition = Vector3.up * (IntakeTop * 0.5f);
+            lattice.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            lattice.localScale = new Vector3(1f, 1f, IntakeTop);
+        }
+        // A held icon can deform over the opening, but its pose belongs to the hand until release.
+        file.ApplySuctionLattice(nearest.m_Lattice);
+        return file.isGrabbed || nearest.Store(file, animate: true);
     }
 
-    internal bool Recycle(DesktopFileItem file)
+    // Chapter setup and failed extraction rollbacks are not player drops.
+    internal bool Recycle(DesktopFileItem file) => Store(file, animate: false);
+
+    bool Store(DesktopFileItem file, bool animate)
     {
-        if (!file.RecycleInto(this)) return false;
+        if (!file.BeginRecycling(this)) return false;
         if (!m_Files.Contains(file))
             m_Files.Add(file);
         m_ContentsVersion++;
+        if (animate)
+        {
+            DesktopAudio.current?.Recycle();
+            StartCoroutine(PullIntoBin(file));
+        }
+        else
+            file.gameObject.SetActive(false);
         file.NotifyStorageStarted();
         return true;
+    }
+
+    IEnumerator PullIntoBin(DesktopFileItem file)
+    {
+        var item = file.transform;
+        var from = item.localPosition;
+        var rotation = item.localRotation;
+        var scale = item.localScale;
+        for (var elapsed = 0f; elapsed < SuctionDuration; elapsed += Time.deltaTime)
+        {
+            // The trash window can restore a file even while it is falling.
+            if (file == null || !file.isRecycled || item.parent != transform)
+                yield break;
+            var t = Mathf.SmoothStep(0f, 1f, elapsed / SuctionDuration);
+            item.localPosition = Vector3.Lerp(from, Vector3.up * 0.24f, t);
+            item.localRotation = Quaternion.AngleAxis(t * 105f, Vector3.up) * rotation;
+            var width = Mathf.Lerp(1f, 0.28f, t);
+            var stretch = 1f + 0.45f * Mathf.Sin(t * Mathf.PI);
+            item.localScale = Vector3.Scale(scale, new Vector3(width, stretch, width)) *
+                (1f - Mathf.InverseLerp(0.62f, 1f, t));
+            yield return null;
+        }
+        if (file != null && file.isRecycled && item.parent == transform)
+            file.gameObject.SetActive(false);
     }
 
     internal bool ExtractRecycled(DesktopFileItem file, Vector3 position)

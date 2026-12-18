@@ -109,7 +109,7 @@ public sealed class DesktopFileItem : MonoBehaviour
     {
         if (!LevelCompletionFlow.gameplayLocked && canBeAttracted)
         {
-            if (!RecycleBin.TryRecycleNearest(this))
+            if (!RecycleBin.TryAttractNearest(this))
                 FolderDropTarget.TryAttractNearest(this, m_Rigidbody);
         }
     }
@@ -117,14 +117,15 @@ public sealed class DesktopFileItem : MonoBehaviour
     void OnSelectEntered(SelectEnterEventArgs args)
     {
         AssignStoredFolder(null);
+        DesktopAudio.current?.Grab();
     }
 
     void OnSelectExited(SelectExitEventArgs args)
     {
         if (!LevelCompletionFlow.gameplayLocked && !args.isCanceled && isActiveAndEnabled && !m_IsBeingStored && !isGrabbed)
         {
-            if (!RecycleBin.TryRecycleNearest(this))
-                FolderDropTarget.TryStoreNearest(this);
+            if (!RecycleBin.TryRecycleNearest(this) && !FolderDropTarget.TryStoreNearest(this))
+                DesktopAudio.current?.Drop();
         }
     }
 
@@ -157,6 +158,19 @@ public sealed class DesktopFileItem : MonoBehaviour
         CaptureStorageState();
         if (TryGetComponent<BlockWorldLabel>(out var label))
             label.SetVisible(false);
+        m_GrabInteractable.enabled = false;
+        foreach (var collider in m_StorageColliders)
+            collider.enabled = false;
+        if (m_Rigidbody != null)
+        {
+            if (!m_Rigidbody.isKinematic)
+            {
+                m_Rigidbody.linearVelocity = Vector3.zero;
+                m_Rigidbody.angularVelocity = Vector3.zero;
+            }
+            m_Rigidbody.isKinematic = true;
+            m_Rigidbody.useGravity = false;
+        }
         return true;
     }
 
@@ -191,26 +205,13 @@ public sealed class DesktopFileItem : MonoBehaviour
         AssignStoredFolder(null);
     }
 
-    internal bool RecycleInto(RecycleBin bin)
+    internal bool BeginRecycling(RecycleBin bin)
     {
         if (!TryBeginStorage())
             return false;
         AssignStoredFolder(null);
         m_RecycleBin = bin;
-        m_GrabInteractable.enabled = false;
-        ClearSuctionLattice();
-        if (m_Rigidbody != null)
-        {
-            if (!m_Rigidbody.isKinematic)
-            {
-                m_Rigidbody.linearVelocity = Vector3.zero;
-                m_Rigidbody.angularVelocity = Vector3.zero;
-            }
-            m_Rigidbody.isKinematic = true;
-            m_Rigidbody.useGravity = false;
-        }
         transform.SetParent(bin.transform, true);
-        gameObject.SetActive(false);
         return true;
     }
 
@@ -277,6 +278,34 @@ public sealed class DesktopFileItem : MonoBehaviour
     public void SuspendSuction()
     {
         m_SuctionResumeTime = Time.time + 1f;
+    }
+
+    internal static Lattice.Lattice PrepareSuctionLattice(Transform owner, Lattice.Lattice lattice, float narrowing)
+    {
+        if (lattice == null)
+        {
+            var child = owner.Find("Suction Lattice");
+            if (child == null)
+            {
+                child = new GameObject("Suction Lattice").transform;
+                child.SetParent(owner, false);
+            }
+            if (!child.TryGetComponent(out lattice))
+            {
+                lattice = child.gameObject.AddComponent<Lattice.Lattice>();
+                lattice.Setup(2, 2, 2);
+            }
+        }
+        for (var z = 0; z < 2; z++)
+        for (var y = 0; y < 2; y++)
+        for (var x = 0; x < 2; x++)
+        {
+            var coordinates = new Vector3Int(x, y, z);
+            var point = lattice.GetHandleBasePosition(coordinates);
+            var width = z == 0 ? narrowing : 1f;
+            lattice.SetHandlePosition(coordinates, new Vector3(point.x * width, point.y * width, point.z));
+        }
+        return lattice;
     }
 
     public void ApplySuctionLattice(Lattice.Lattice lattice)

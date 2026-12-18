@@ -29,6 +29,8 @@ public static class DesktopUiStyle
     public static readonly Color StatusTile = new(0.025f, 0.18f, 0.26f, 0.3f);
     public static readonly Color StatusTileActive = new(0.035f, 0.36f, 0.49f, 0.65f);
     public static readonly Color AlyxSubtitle = new(1f, 0.90f, 0.60f, 1f);
+    public static readonly Color MomSubtitle = new(1f, 0.56f, 0.79f, 1f);
+    public static readonly Color DadSubtitle = new(0.43f, 0.74f, 1f, 1f);
     public static readonly Color AlyxSubtitleShadow = new(0.02f, 0.02f, 0.03f, 0.90f);
 
     static Sprite s_RoundedSprite;

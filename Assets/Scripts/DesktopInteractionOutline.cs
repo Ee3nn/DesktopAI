@@ -36,7 +36,11 @@ public sealed class DesktopInteractionOutline : MonoBehaviour
             m_PressedFrame = Time.frameCount;
     }
 
-    public void ShowClick() => m_ClickUntil = Time.unscaledTime + 0.25f;
+    public void ShowClick()
+    {
+        m_ClickUntil = Time.unscaledTime + 0.25f;
+        DesktopAudio.current?.Click();
+    }
 
     public void SetTutorialHighlight(bool highlighted)
     {

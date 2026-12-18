@@ -3,6 +3,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 using System;
 using System.Collections.Generic;
+using Speaker = LevelThreeConflictOrders.Speaker;
 
 [ExecuteAlways]
 public sealed class DesktopGameHud : MonoBehaviour
@@ -53,6 +54,8 @@ public sealed class DesktopGameHud : MonoBehaviour
     Material m_DialogueOverlayMaterial;
     Text m_DialogueText;
     string m_DialogueSubtitle;
+    Speaker m_Speaker;
+    DesktopAudio m_Audio;
     bool m_TutorialCaption;
     DesktopWindow m_MessageWindow;
     Text m_MessageText;
@@ -89,12 +92,20 @@ public sealed class DesktopGameHud : MonoBehaviour
             m_Visor = gameObject.AddComponent<DesktopVisorHud>();
         m_Visor.Bind(this);
         m_Visor.enabled = true;
+        if (Application.isPlaying)
+        {
+            if (!TryGetComponent(out m_Audio))
+                m_Audio = gameObject.AddComponent<DesktopAudio>();
+            m_Audio.enabled = true;
+        }
         RemoveRetiredPanels();
         EnsureHud();
     }
 
     void OnDisable()
     {
+        if (m_Audio != null)
+            m_Audio.enabled = false;
         if (m_FolderDesktop != null)
             m_FolderDesktop.enabled = false;
         if (m_Visor != null)
@@ -156,6 +167,8 @@ public sealed class DesktopGameHud : MonoBehaviour
 
     public void SetTokens(int amount)
     {
+        if (m_Audio != null && m_RemainingTokens > TokenCapacity / 5 && amount > 0 && amount <= TokenCapacity / 5)
+            m_Audio.Warning();
         m_RemainingTokens = Mathf.Clamp(amount, 0, TokenCapacity);
     }
 
@@ -178,6 +191,9 @@ public sealed class DesktopGameHud : MonoBehaviour
                 entries[i].directions != m_ObjectiveEntries[i].directions ||
                 entries[i].waypoint != m_ObjectiveEntries[i].waypoint;
         if (!changed) return;
+        if (m_Audio != null && !isTutorial && entries.Count > m_ObjectiveEntries.Count &&
+            !entries[entries.Count - 1].completed)
+            m_Audio.Incoming();
         usesObjectiveEntries = true;
         m_ObjectiveEntries.Clear();
         for (var i = 0; i < entries.Count; i++) m_ObjectiveEntries.Add(entries[i]);
@@ -216,17 +232,37 @@ public sealed class DesktopGameHud : MonoBehaviour
 
     void SetCaption(string subtitle, bool tutorial)
     {
-        m_DialogueSubtitle = subtitle;
+        m_DialogueSubtitle = CaptionText(subtitle, out m_Speaker);
         m_TutorialCaption = tutorial;
-        m_FadeAt = !tutorial && hasDialogue
-            ? Time.unscaledTime + SpeechSeconds(subtitle) + CaptionHold
-            : float.PositiveInfinity;
+        if (m_Audio != null)
+            m_Audio.StopVoice();
+        m_FadeAt = float.PositiveInfinity;
+        if (!tutorial && hasDialogue)
+        {
+            var clip = m_Audio != null ? m_Audio.PlayVoice(subtitle, m_Speaker) : null;
+            m_FadeAt = Time.unscaledTime + (clip != null ? clip.length : SpeechSeconds(m_DialogueSubtitle)) + CaptionHold;
+        }
         if (m_DialogueCanvas == null)
             EnsureHud();
         if (m_DialogueFollow != null)
             m_DialogueFollow.Configure(DialogueDistance, tutorial ? 0.16f : DialogueViewportY,
                 DialogueRotationSmoothTime, DialoguePositionSmoothTime);
         RefreshDialogue();
+    }
+
+    static string CaptionText(string line, out Speaker speaker)
+    {
+        speaker = Speaker.Daughter;
+        if (string.IsNullOrEmpty(line))
+            return line;
+        if (line.StartsWith("Mom:", StringComparison.OrdinalIgnoreCase))
+            speaker = Speaker.Mom;
+        else if (line.StartsWith("Dad:", StringComparison.OrdinalIgnoreCase))
+            speaker = Speaker.Dad;
+        else if (!line.StartsWith("Daughter:", StringComparison.OrdinalIgnoreCase) &&
+            !line.StartsWith("User:", StringComparison.OrdinalIgnoreCase))
+            return line;
+        return line.Substring(line.IndexOf(':') + 1).TrimStart();
     }
 
     internal void FinishTutorialCaption()
@@ -283,6 +319,12 @@ public sealed class DesktopGameHud : MonoBehaviour
             visible = false;
         }
         m_DialogueText.text = m_DialogueSubtitle;
+        m_DialogueText.color = m_Speaker switch
+        {
+            Speaker.Mom => DesktopUiStyle.MomSubtitle,
+            Speaker.Dad => DesktopUiStyle.DadSubtitle,
+            _ => DesktopUiStyle.AlyxSubtitle
+        };
         m_DialogueGroup.alpha = 1f;
         if (overlayMaterial != null)
             m_DialogueText.material = overlayMaterial;
@@ -408,7 +450,6 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_DialogueText.resizeTextMaxSize = 36;
         m_DialogueText.lineSpacing = 1.04f;
         m_DialogueText.alignment = TextAnchor.MiddleCenter;
-        m_DialogueText.color = DesktopUiStyle.AlyxSubtitle;
         DesktopUiStyle.ApplySubtitleShadow(m_DialogueText.rectTransform, 2.2f, 0.90f);
         DesktopWindow.Stretch(m_DialogueText.rectTransform, new Vector2(28f, 14f), new Vector2(28f, 14f));
 

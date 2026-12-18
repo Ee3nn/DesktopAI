@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using Lattice;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -319,23 +318,7 @@ public sealed class FolderDropTarget : MonoBehaviour
         EnsureSuctionLattice();
         file.ApplySuctionLattice(m_SuctionLattice);
 
-        var grabInteractable = file.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
-        grabInteractable.enabled = false;
-
-        if (file.TryGetComponent<Rigidbody>(out var body))
-        {
-            if (!body.isKinematic)
-            {
-                body.linearVelocity = Vector3.zero;
-                body.angularVelocity = Vector3.zero;
-            }
-            body.useGravity = false;
-            body.isKinematic = true;
-        }
-
-        foreach (var fileCollider in file.GetComponentsInChildren<Collider>())
-            fileCollider.enabled = false;
-
+        DesktopAudio.current?.File();
         file.NotifyStorageStarted();
         StartCoroutine(StoreRoutine(file));
     }
@@ -441,23 +424,7 @@ public sealed class FolderDropTarget : MonoBehaviour
 
     void EnsureSuctionLattice()
     {
-        if (m_SuctionLattice == null)
-        {
-            var latticeTransform = transform.Find("Suction Lattice");
-            if (latticeTransform == null)
-            {
-                latticeTransform = new GameObject("Suction Lattice").transform;
-                latticeTransform.SetParent(transform, false);
-            }
-
-            m_SuctionLattice = latticeTransform.GetComponent<Lattice.Lattice>();
-            if (m_SuctionLattice == null)
-            {
-                m_SuctionLattice = latticeTransform.gameObject.AddComponent<Lattice.Lattice>();
-                m_SuctionLattice.Setup(2, 2, 2);
-            }
-        }
-
+        m_SuctionLattice = DesktopFileItem.PrepareSuctionLattice(transform, m_SuctionLattice, m_LatticeNarrowing);
         var latticeObject = m_SuctionLattice.transform;
         latticeObject.SetPositionAndRotation(
             SuctionPoint + SuctionRotation * Vector3.forward * (m_HopperLength * 0.5f),
@@ -467,24 +434,6 @@ public sealed class FolderDropTarget : MonoBehaviour
             m_HopperMouthRadius * 2f / Mathf.Max(Mathf.Abs(scale.x), 0.0001f),
             m_HopperMouthRadius * 2f / Mathf.Max(Mathf.Abs(scale.y), 0.0001f),
             m_HopperLength / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
-
-        for (var z = 0; z < 2; z++)
-        {
-            for (var y = 0; y < 2; y++)
-            {
-                for (var x = 0; x < 2; x++)
-                {
-                    var coordinates = new Vector3Int(x, y, z);
-                    var basePosition = m_SuctionLattice.GetHandleBasePosition(coordinates);
-                    var narrowing = z == 0 ? m_LatticeNarrowing : 1f;
-                    var deformedPosition = new Vector3(
-                        basePosition.x * narrowing,
-                        basePosition.y * narrowing,
-                        basePosition.z);
-                    m_SuctionLattice.SetHandlePosition(coordinates, deformedPosition);
-                }
-            }
-        }
     }
 
     void DrawWireHopper()

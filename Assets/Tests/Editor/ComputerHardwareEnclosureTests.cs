@@ -329,6 +329,31 @@ public sealed class ComputerHardwareEnclosureTests
     }
 
     [UnityTest]
+    public IEnumerator HardwareAmbienceDucksForDialogueAndRecoversWhenCleared()
+    {
+        yield return new EnterPlayMode();
+        yield return SceneManager.LoadSceneAsync("Assets/Scenes/level one.unity", LoadSceneMode.Single);
+        yield return new WaitForSecondsRealtime(0.4f);
+        var hudType = Type.GetType("DesktopGameHud, Assembly-CSharp", true);
+        var hud = (Component)Object.FindFirstObjectByType(hudType);
+        var fans = hud.transform.Find("Cooling Fans").GetComponent<AudioSource>();
+        var drive = hud.transform.Find("Drive Activity").GetComponent<AudioSource>();
+        var idleFans = fans.volume;
+        var idleDrive = drive.volume;
+        Assert.That(Camera.main.GetComponent<AudioListener>().isActiveAndEnabled, Is.True);
+        Assert.That(Mathf.Min(idleFans, idleDrive), Is.GreaterThan(0f));
+
+        DesktopTestAccess.Invoke(hudType, "SetDialogueSubtitle", hud, "Hi Agent, Could you help me organize my computer?");
+        yield return new WaitForSecondsRealtime(0.4f);
+        Assert.That(fans.volume, Is.LessThan(idleFans * 0.5f));
+        Assert.That(drive.volume, Is.LessThan(idleDrive * 0.5f));
+        DesktopTestAccess.Invoke(hudType, "SetDialogueSubtitle", hud, string.Empty);
+        yield return new WaitForSecondsRealtime(0.4f);
+        Assert.That(fans.volume, Is.GreaterThan(idleFans * 0.9f));
+        Assert.That(drive.volume, Is.GreaterThan(idleDrive * 0.9f));
+    }
+
+    [UnityTest]
     public IEnumerator CpuTemperatureDisplayAndFanSpeedReactToPlayerActions()
     {
         yield return new EnterPlayMode();
@@ -354,6 +379,12 @@ public sealed class ComputerHardwareEnclosureTests
 
         var idleTemp = (float)EnclosureType.GetProperty("cpuTemperatureC").GetValue(enclosure);
         var idleFanMult = (float)EnclosureType.GetProperty("fanSpeedMultiplier").GetValue(enclosure);
+        var sources = Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None);
+        var cooling = sources.Single(source => source.name == "Cooling Fans");
+        var drive = sources.Single(source => source.name == "Drive Activity");
+        Assert.That(cooling.isPlaying && cooling.loop && drive.isPlaying && drive.loop, Is.True);
+        Assert.That(cooling.transform.position.x, Is.GreaterThan(drive.transform.position.x));
+        var idlePitch = cooling.pitch;
         var idleText = (string)EnclosureType.GetProperty("displayedCpuTemperatureText").GetValue(enclosure);
         Assert.That(idleText, Is.EqualTo(Mathf.RoundToInt(idleTemp) + "°C"));
         Assert.That(idleTemp, Is.InRange(34f, 41f), "Standing still should keep CPU cool around idle baseline.");
@@ -408,6 +439,7 @@ public sealed class ComputerHardwareEnclosureTests
 
         Assert.That(activeTemp, Is.GreaterThan(idleTemp + 4f), "Player actions should raise CPU temperature.");
         Assert.That(activeFanMult, Is.GreaterThan(idleFanMult * 1.5f), "Player actions should ramp fan speed multiplier.");
+        Assert.That(cooling.pitch, Is.GreaterThan(idlePitch), "The sound should follow the same fan curve as the rotors.");
         Assert.That(activeDegPerSec, Is.GreaterThan(idleDegPerSec * 1.35f), "Physical fan rotors should spin measurably faster when active.");
         Assert.That(activeText, Is.EqualTo(Mathf.RoundToInt(activeTemp) + "°C"), "The LCD should track the live temperature.");
 

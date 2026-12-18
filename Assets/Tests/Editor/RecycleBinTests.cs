@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Reflection;
+using Lattice;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -68,7 +69,7 @@ public sealed class RecycleBinTests
         var count = ((System.Collections.ICollection)FolderType.GetProperty("storedFiles").GetValue(folder)).Count;
         Assert.That(Recycle(file), Is.True);
         Assert.That(Recycle(file), Is.False);
-        Assert.That(file.gameObject.activeSelf, Is.False);
+        yield return WaitForIntake(file);
         Assert.That((bool)FileType.GetProperty("isRecycled").GetValue(file.component), Is.True);
         Assert.That((bool)FileType.GetProperty("isStored").GetValue(file.component), Is.False);
         Assert.That(FileType.GetProperty("storedFolder").GetValue(file.component), Is.Null);
@@ -150,16 +151,27 @@ public sealed class RecycleBinTests
         var grab = file.GetComponent<XRGrabInteractable>();
         m_Manager.SelectEnter((IXRSelectInteractor)hand, grab);
         Assert.That(file.isGrabbed, Is.True);
+        DesktopTestAccess.Invoke(FileType, "FixedUpdate", file.component);
+        var modifier = file.GetComponent<LatticeModifier>();
+        Assert.That(modifier.enabled, Is.True);
+        Assert.That(modifier.Lattices[0].Lattice.transform.parent, Is.SameAs(m_Bin.transform));
+        Assert.That(file.isGrabbed && !file.isBeingStored, Is.True);
         Assert.That(Recycle(file), Is.False, "A held file must never disappear.");
         m_Manager.SelectExit((IXRSelectInteractor)hand, grab);
-        Assert.That(file.gameObject.activeSelf, Is.False, "A normal release above the mouth recycles immediately.");
+        Assert.That(file.isBeingStored && file.gameObject.activeSelf, Is.True);
+        Assert.That(file.GetComponent<Collider>().enabled, Is.False);
+        yield return WaitForIntake(file);
+        Assert.That(modifier.enabled, Is.False);
         Assert.That(RestoreViaWindow(file), Is.True);
 
         var outside = File("Outside");
-        outside.transform.position = m_Bin.transform.TransformPoint(new Vector3(0.5f, 0.9f, 0f));
-        Assert.That(Recycle(outside), Is.False);
-        outside.transform.position = m_Bin.transform.TransformPoint(new Vector3(0f, 1.2f, 0f));
-        Assert.That(Recycle(outside), Is.False);
+        foreach (var point in new[] { new Vector3(0.5f, 0.9f, 0f), new Vector3(0f, 1.45f, -0.4f),
+            Vector3.up * 0.73f, Vector3.down * 0.1f, Vector3.up * 2.5f })
+        {
+            outside.transform.position = m_Bin.transform.TransformPoint(point);
+            Assert.That(Recycle(outside), Is.False, point.ToString());
+            Assert.That(outside.GetComponent<LatticeModifier>(), Is.Null);
+        }
         outside.transform.position = m_Bin.transform.TransformPoint(new Vector3(0f, 0.9f, 0f));
         DesktopTestAccess.Invoke(FileType, "OnSelectExited", outside.component, new SelectExitEventArgs { isCanceled = true });
         Assert.That(outside.gameObject.activeSelf, Is.True);
@@ -171,13 +183,37 @@ public sealed class RecycleBinTests
     }
 
     [UnityTest]
+    public IEnumerator OverheadIntakeCentersAndDeformsTheFileButCannotRecaptureARestoredFile()
+    {
+        var file = File("Overhead");
+        var start = new Vector3(0.21f, 1.6f, -0.16f);
+        file.transform.position = m_Bin.transform.TransformPoint(start);
+        var scale = file.transform.lossyScale;
+        Assert.That(Recycle(file), Is.True);
+        Assert.That(Count, Is.EqualTo(1));
+        Assert.That(file.GetComponent<Rigidbody>().isKinematic, Is.True);
+        yield return new WaitForSecondsRealtime(0.18f);
+        Assert.That(file.transform.localPosition.y, Is.LessThan(start.y));
+        Assert.That(Mathf.Abs(file.transform.localPosition.x), Is.LessThan(start.x));
+        Assert.That(file.transform.lossyScale.x, Is.LessThan(scale.x));
+        Assert.That(file.GetComponent<LatticeModifier>().enabled, Is.True);
+        Assert.That(RestoreViaWindow(file), Is.True);
+        yield return new WaitForSecondsRealtime(0.6f);
+        Assert.That(file.gameObject.activeSelf, Is.True);
+        Assert.That(file.GetComponent<LatticeModifier>().enabled, Is.False);
+        Assert.That(Vector3.Distance(file.transform.lossyScale, scale), Is.LessThan(0.001f));
+        Assert.That(Count, Is.Zero);
+    }
+
+    [UnityTest]
     public IEnumerator AnyRecycledFileCanBeChosenAndDraggedOutIndependently()
     {
         var first = File("First");
         DesktopTestAccess.Invoke(FileType, "FixedUpdate", first.component);
-        Assert.That(first.gameObject.activeSelf, Is.False);
+        Assert.That(first.isBeingStored, Is.True);
         var second = File("Second");
         Assert.That(Recycle(second), Is.True);
+        yield return WaitForIntake(second);
         Assert.That(Count, Is.EqualTo(2));
         // Dragging the first file out (out of LIFO order) leaves the second recycled.
         Assert.That(RestoreViaWindow(first), Is.True);
@@ -208,6 +244,14 @@ public sealed class RecycleBinTests
         Assert.That(RestoreViaWindow(file), Is.True);
         Assert.That(file.gameObject.scene, Is.EqualTo(m_Bin.gameObject.scene));
         Assert.That(file.gameObject.activeInHierarchy, Is.True);
+    }
+
+    static IEnumerator WaitForIntake(DesktopTestFile file)
+    {
+        var deadline = Time.unscaledTime + 2f;
+        while (file.gameObject.activeSelf && Time.unscaledTime < deadline)
+            yield return null;
+        Assert.That(file.gameObject.activeSelf, Is.False, "The file must finish entering the bin.");
     }
 
     bool RestoreViaWindow(DesktopTestFile file)

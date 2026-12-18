@@ -168,6 +168,10 @@ public sealed class ComputerHardwareEnclosure : MonoBehaviour
     float m_SavedLightIntensity;
 
     public GameObject enclosureRoot => m_Root;
+    internal static ComputerHardwareEnclosure current =>
+        ActiveEnclosures.Count == 0 ? null : ActiveEnclosures[ActiveEnclosures.Count - 1];
+    internal Bounds floorBounds => m_LastBounds;
+    internal float fanSpeedFraction => Mathf.InverseLerp(IdleFanMultiplier, MaxFanMultiplier, m_FanSpeedMultiplier);
     public int spinningFanCount => m_Fans != null ? m_Fans.Length : 0;
     public float cpuTemperatureC => m_CpuTemperatureC;
     public float fanSpeedMultiplier => m_FanSpeedMultiplier;

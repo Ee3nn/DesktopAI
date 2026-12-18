@@ -103,7 +103,7 @@ public sealed class LevelOneDialogueTests
     public IEnumerator SilentDialogueIsFramelessAndCannotBeClickedAway()
     {
         yield return BeginDialogue();
-        Assert.That(m_Orders.GetComponents<AudioSource>(), Is.Empty, "Level 1 must not create voice audio sources.");
+        Assert.That(m_Hud.transform.Find("Dialogue Voice").GetComponent<AudioSource>().isPlaying, Is.False);
         var dialogueText = Caption.Find("Dialogue").GetComponent<Text>();
         Assert.That(dialogueText.text, Is.EqualTo("Silent order 0"));
         Assert.That(Caption.GetComponent<Button>(), Is.Null);
@@ -173,6 +173,38 @@ public sealed class LevelOneDialogueTests
         Assert.That(Caption.gameObject.activeSelf, Is.True);
         Assert.That(dialogueText.text, Is.EqualTo("Silent order 0"));
         Assert.That(VisibleObjectives, Is.Zero);
+    }
+
+    [UnityTest]
+    public IEnumerator FamilyVoicesFollowTheCurrentCaptionAndClearWithoutSpeakingSpeakerLabels()
+    {
+        var text = Caption.Find("Dialogue").GetComponent<Text>();
+        var voice = m_Hud.transform.Find("Dialogue Voice").GetComponent<AudioSource>();
+        void Show(string line) => DesktopTestAccess.Invoke(HudType, "SetDialogueSubtitle", m_Hud, line);
+        Show("Mom: Oh no you don't! That screenshot has a 10:16 PM timestamp!");
+        Assert.That(text.text, Is.EqualTo("Oh no you don't! That screenshot has a 10:16 PM timestamp!"));
+        Assert.That(text.color.r, Is.GreaterThan(text.color.b));
+        var first = voice.clip;
+        Assert.That(first.name, Does.EndWith("_Mom"));
+        var fade = HudType.GetField("m_FadeAt", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.That((float)fade.GetValue(m_Hud) - Time.unscaledTime, Is.EqualTo(first.length + 2.25f).Within(0.05f));
+        yield return null;
+        Assert.That(voice.isPlaying, Is.True);
+
+        Show("Dad: Unbelievable! Even the computer is covering for her!");
+        Assert.That(text.text, Is.EqualTo("Unbelievable! Even the computer is covering for her!"));
+        Assert.That(text.color.b, Is.GreaterThan(text.color.r));
+        Assert.That(voice.clip.name, Does.EndWith("_Dad"));
+        Show("Daughter: Mom, you promised you wouldn't read my messages!");
+        Assert.That(text.text, Is.EqualTo("Mom, you promised you wouldn't read my messages!"));
+        Assert.That(text.color, Is.EqualTo(StyleType.GetField("AlyxSubtitle").GetValue(null)));
+        Assert.That(voice.clip.name, Does.EndWith("_Daughter"));
+        Show("User: Check C:/User/Documents.");
+        Assert.That(text.text, Is.EqualTo("Check C:/User/Documents."));
+        Assert.That(voice.isPlaying, Is.False, "An unrecorded line must not keep playing the previous voice.");
+        Show(string.Empty);
+        Assert.That(Caption.gameObject.activeSelf, Is.False);
+        Assert.That(voice.clip, Is.Null);
     }
 
     [UnityTest]
@@ -279,7 +311,7 @@ public sealed class LevelOneDialogueTests
         Assert.That((bool)OrdersType.GetProperty("isComplete").GetValue(m_Orders), Is.False);
         Assert.That(Index, Is.EqualTo(2), "The last order still needs its file; final-action completion is tested in the scene flow.");
         Assert.That(Caption.gameObject.activeSelf, Is.False);
-        Assert.That(m_Orders.GetComponents<AudioSource>(), Is.Empty);
+        Assert.That(m_Hud.transform.Find("Dialogue Voice").GetComponent<AudioSource>().isPlaying, Is.False);
     }
 
     [UnityTest]

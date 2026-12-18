@@ -61,14 +61,28 @@ static class DesktopTestAccess
             yield return null;
         Assert.That(label.isActiveAndEnabled, Is.True, expected);
         var line = label.text;
+        var type = Type.GetType("DesktopGameHud, Assembly-CSharp", true);
+        var hud = (Component)UnityEngine.Object.FindFirstObjectByType(type);
+        foreach (var speaker in new[] { "Mom:", "Dad:", "Daughter:" })
+        {
+            if (!expected.StartsWith(speaker, StringComparison.Ordinal))
+                continue;
+            var style = Type.GetType("DesktopUiStyle, Assembly-CSharp", true);
+            var color = speaker == "Daughter:" ? "AlyxSubtitle" : speaker.TrimEnd(':') + "Subtitle";
+            Assert.That(label.color, Is.EqualTo(style.GetField(color).GetValue(null)), expected);
+            Assert.That(line, Does.Not.StartWith(speaker));
+            var clip = hud.transform.Find("Dialogue Voice").GetComponent<AudioSource>().clip;
+            Assert.That(clip, Is.Not.Null, expected);
+            Assert.That(clip.name, Does.EndWith("_" + speaker.TrimEnd(':')), expected);
+            expected = expected.Substring(speaker.Length).TrimStart();
+            break;
+        }
         if (startsWith)
             Assert.That(line, Does.StartWith(expected));
         else
             Assert.That(line, Is.EqualTo(expected));
 
         // Shorten only the reading wait in long playthroughs. The HUD still runs its fade and advances the queue.
-        var type = Type.GetType("DesktopGameHud, Assembly-CSharp", true);
-        var hud = UnityEngine.Object.FindFirstObjectByType(type);
         var fadeAt = type.GetField("m_FadeAt", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That((float)fadeAt.GetValue(hud), Is.LessThan(float.PositiveInfinity), "Dialogue must be timed.");
         fadeAt.SetValue(hud, Time.unscaledTime);

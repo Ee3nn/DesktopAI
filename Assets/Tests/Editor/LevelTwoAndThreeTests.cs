@@ -445,8 +445,14 @@ public sealed class LevelTwoAndThreeTests
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User", "Pictures");
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, Camera.main.transform.position + Camera.main.transform.forward * 1.1f), Is.True);
         yield return ReturnToDesktop(navigator);
+        var deadline = Time.unscaledTime + 2f;
+        while (!Get<bool>(shot, "canBeAttracted") && Time.unscaledTime < deadline)
+            yield return null;
+        shot.transform.position = bin.transform.TransformPoint(Vector3.up * 1.4f);
+        Physics.SyncTransforms();
         ray.EndManualInteraction();
-        Assert.That((bool)Call(bin, "Recycle", shot), Is.True);
+        Assert.That(Get<bool>(shot, "isRecycled"), Is.True);
+        Assert.That(shot.gameObject.activeSelf, Is.True, "The last drop must animate even as gameplay locks.");
         yield return null;
 
         Assert.That(Get<bool>(levelThree, "isComplete"), Is.True);
@@ -455,6 +461,7 @@ public sealed class LevelTwoAndThreeTests
         Assert.That(Get<int>(levelThree, "momChoices"), Is.EqualTo(1));
         Assert.That(Locked, Is.True);
         yield return WaitForBlackCompletion(hud.GetComponent(FlowType));
+        Assert.That(shot.gameObject.activeSelf, Is.False);
         Assert.That(Confirmation().GetComponentInChildren<Text>().text, Is.EqualTo("Quit game"));
     }
 
@@ -463,8 +470,8 @@ public sealed class LevelTwoAndThreeTests
     {
         yield return new EnterPlayMode();
         EnsureInputDevices();
-        yield return VerifyPauseTimeoutAndRetry("Assets/Scenes/level two.unity", LevelTwoType, "Mom: She rushed to empty her screen");
-        yield return VerifyPauseTimeoutAndRetry("Assets/Scenes/level three.unity", LevelThreeType, "Daughter: Wait... why is my deleted screenshot");
+        yield return VerifyPauseTimeoutAndRetry("Assets/Scenes/level two.unity", LevelTwoType, "She rushed to empty her screen");
+        yield return VerifyPauseTimeoutAndRetry("Assets/Scenes/level three.unity", LevelThreeType, "Wait... why is my deleted screenshot");
     }
 
     IEnumerator VerifyPauseTimeoutAndRetry(string scenePath, Type controllerType, string firstLinePrefix)

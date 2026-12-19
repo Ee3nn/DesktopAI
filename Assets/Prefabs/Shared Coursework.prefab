@@ -304,20 +304,12 @@ PrefabInstance:
       value: Math
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectionPoint
       value: 
       objectReference: {fileID: 5481098693317583474}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectIncorrectFiles
@@ -457,20 +449,12 @@ PrefabInstance:
       value: Schoolwork
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectionPoint
       value: 
       objectReference: {fileID: 2676398897121060983}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectIncorrectFiles
@@ -870,20 +854,12 @@ PrefabInstance:
       value: PDFs
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectionPoint
       value: 
       objectReference: {fileID: 7783941176231693623}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: pdf
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectIncorrectFiles
@@ -970,20 +946,12 @@ PrefabInstance:
       value: English
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectionPoint
       value: 
       objectReference: {fileID: 456933727628974667}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: docx
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectIncorrectFiles
@@ -1512,20 +1480,12 @@ PrefabInstance:
       value: PPTs
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectionPoint
       value: 
       objectReference: {fileID: 4490790729573436776}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: pptx
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectIncorrectFiles
@@ -1612,20 +1572,12 @@ PrefabInstance:
       value: Documents
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectionPoint
       value: 
       objectReference: {fileID: 744105581060761464}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: docx
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_EjectIncorrectFiles

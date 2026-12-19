@@ -30,15 +30,15 @@ public sealed class FolderDropTarget : MonoBehaviour
     [SerializeField, Min(0.01f)]
     [FormerlySerializedAs("m_CaptureRadius")]
     [Tooltip("Radius of the wide end of the hopper, aimed at the nearest grabbed file.")]
-    float m_HopperMouthRadius = 1.25f;
+    float m_HopperMouthRadius = 0.5f;
 
     [SerializeField, Min(0.01f)]
     [Tooltip("Radius of the narrow end of the hopper at the folder.")]
     float m_HopperThroatRadius = 0.18f;
 
     [SerializeField, Min(0.01f)]
-    [Tooltip("Distance the hopper extends toward the nearest grabbed file. It keeps its last heading after release.")]
-    float m_HopperLength = 1.5f;
+    [Tooltip("Suction reach in meters. The hopper aims at the nearest held file and keeps its heading after release.")]
+    float m_HopperLength = 0.9f;
 
     [Header("Suction")]
     [SerializeField, Min(0f)]

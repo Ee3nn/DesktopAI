@@ -181,7 +181,16 @@ public sealed class LevelOneTests
                 }
             }
             foreach (var folder in folders)
+            {
                 Assert.That(folder.transform.Find(folder.name == "This Computer" ? "Screen" : "Folder Visual"), Is.Not.Null);
+                var origin = (Vector3)FolderType.GetProperty("suctionPoint").GetValue(folder);
+                var aim = (Quaternion)FolderType.GetProperty("suctionRotation").GetValue(folder);
+                bool InRange(Vector3 offset) => (bool)DesktopTestAccess.Invoke(FolderType,
+                    "ContainsInSuctionVolume", folder, origin + aim * offset);
+                Assert.That(InRange(Vector3.forward * 0.8f), Is.True, folder.name);
+                Assert.That(InRange(Vector3.forward), Is.False, folder.name);
+                Assert.That(InRange(new Vector3(0.5f, 0f, 0.8f)), Is.False, folder.name);
+            }
             foreach (var workspace in Components(scene, WorkspaceType))
             {
                 var contents = (GameObject)new SerializedObject(workspace).FindProperty("m_Contents").objectReferenceValue;

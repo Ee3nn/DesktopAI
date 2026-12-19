@@ -194,6 +194,54 @@ public sealed class DesktopVisorHudTests
             "Bottom visor telemetry must sit below the dialogue subtitle box when dialogue is open.");
     }
 
+    [UnityTest]
+    public IEnumerator HeadsetReadoutsStayLegibleAndSeparateAcrossFieldsOfView()
+    {
+        var camera = Camera.main;
+        DesktopTestAccess.Invoke(HudType, "SetTokens", m_Hud, 10000);
+        DesktopTestAccess.Invoke(HudType, "SetDialogueSubtitle", m_Hud,
+            "Daughter: Wait... why is my deleted screenshot back on my Desktop?! And who dragged Minecraft and Jason's chat out here?!");
+        yield return null;
+
+        var canvas = (Canvas)VisorType.GetProperty("canvas").GetValue(m_Visor);
+        var panel = (RectTransform)canvas.transform.Find("Tokens Panel");
+        var caption = (RectTransform)camera.transform.Find("Dialogue Subtitles Canvas");
+        var follow = caption.GetComponent(Type.GetType("SubtitleGazeFollow, Assembly-CSharp", true));
+        var text = caption.Find("Dialogue").GetComponent<Text>();
+        camera.aspect = 1f;
+        foreach (var fov in new[] { 90f, 110f })
+        {
+            camera.fieldOfView = fov;
+            DesktopTestAccess.Invoke(HudType, "ConfigureDialogue", m_Hud, camera, true);
+            DesktopTestAccess.Invoke(follow.GetType(), "SnapToTarget", follow, camera);
+            DesktopTestAccess.Invoke(VisorType, "PlaceTokens", m_Visor, camera, true, false, true);
+            Canvas.ForceUpdateCanvases();
+
+            var eye = camera.transform.position;
+            var corners = new Vector3[4];
+            panel.GetWorldCorners(corners);
+            Assert.That(camera.WorldToViewportPoint(corners[0]).y, Is.GreaterThan(0.24f));
+            Assert.That(camera.WorldToViewportPoint(corners[0]).x, Is.GreaterThan(0.22f));
+            Assert.That(Vector3.Angle(corners[1] - eye, corners[2] - eye), Is.InRange(14f, 19f));
+            var visorTop = camera.WorldToViewportPoint(corners[1]).y;
+            foreach (var label in panel.GetComponentsInChildren<Text>())
+            {
+                Assert.That(label.cachedTextGenerator.lineCount, Is.EqualTo(1), label.name);
+                Assert.That(label.cachedTextGenerator.characterCountVisible, Is.EqualTo(label.text.Length), label.name);
+            }
+
+            caption.GetWorldCorners(corners);
+            var bottom = camera.WorldToViewportPoint(corners[0]);
+            Assert.That(bottom.y, Is.GreaterThan(visorTop + 0.01f));
+            Assert.That(camera.WorldToViewportPoint(corners[1]).y, Is.LessThan(0.48f));
+            Assert.That(bottom.z, Is.InRange(1f, 1.5f));
+            Assert.That(camera.WorldToViewportPoint(panel.position).z, Is.EqualTo(bottom.z).Within(0.01f));
+            Assert.That(text.cachedTextGenerator.characterCountVisible, Is.EqualTo(text.text.Length));
+            var emHeight = text.cachedTextGenerator.fontSizeUsedForBestFit * text.transform.lossyScale.y;
+            Assert.That(Mathf.Atan(emHeight / bottom.z) * Mathf.Rad2Deg, Is.GreaterThan(2f));
+        }
+    }
+
     static void AssertBlueArrowOnly(Transform waypoint)
     {
         var pointer = waypoint.Find("Pointer");

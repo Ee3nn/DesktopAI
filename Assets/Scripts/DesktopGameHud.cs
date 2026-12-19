@@ -33,6 +33,7 @@ public sealed class DesktopGameHud : MonoBehaviour
     const float DialogueViewportY = 0.3f;
     const float DialogueRotationSmoothTime = 0.20f;
     const float DialoguePositionSmoothTime = 0.08f;
+    internal const float HeadsetHudDepth = 1.25f;
     internal const float CaptionHold = 2.25f;
     const float CaptionFade = 0.55f;
     public const int TokenCapacity = 10000;
@@ -57,6 +58,7 @@ public sealed class DesktopGameHud : MonoBehaviour
     Speaker m_Speaker;
     DesktopAudio m_Audio;
     bool m_TutorialCaption;
+    bool m_HeadsetCaption;
     DesktopWindow m_MessageWindow;
     Text m_MessageText;
     string m_DisplayedMessage;
@@ -244,9 +246,6 @@ public sealed class DesktopGameHud : MonoBehaviour
         }
         if (m_DialogueCanvas == null)
             EnsureHud();
-        if (m_DialogueFollow != null)
-            m_DialogueFollow.Configure(DialogueDistance, tutorial ? 0.16f : DialogueViewportY,
-                DialogueRotationSmoothTime, DialoguePositionSmoothTime);
         RefreshDialogue();
     }
 
@@ -308,7 +307,11 @@ public sealed class DesktopGameHud : MonoBehaviour
             return;
         var camera = m_DialogueCanvas.worldCamera != null ? m_DialogueCanvas.worldCamera : Camera.main;
         if (camera != null)
+        {
             m_DialogueCanvas.worldCamera = camera;
+            if (m_DialogueFollow != null)
+                ConfigureDialogue(camera, camera.stereoEnabled);
+        }
 
         var wasVisible = m_DialogueCanvas.gameObject.activeSelf;
         var visible = hasDialogue;
@@ -346,17 +349,34 @@ public sealed class DesktopGameHud : MonoBehaviour
             m_Visor.Refresh(camera, visible);
     }
 
+    void ConfigureDialogue(Camera camera, bool headset)
+    {
+        m_HeadsetCaption = headset;
+        var viewportY = m_TutorialCaption ? 0.16f : DialogueViewportY;
+        if (headset)
+        {
+            // Anchor about 12 degrees below gaze, independent of the headset's field of view.
+            var eye = camera.transform;
+            viewportY = camera.WorldToViewportPoint(eye.position + eye.forward - eye.up * 0.22f).y;
+        }
+        m_DialogueFollow.Configure(headset ? HeadsetHudDepth : DialogueDistance, viewportY,
+            DialogueRotationSmoothTime, DialoguePositionSmoothTime);
+        var rect = (RectTransform)m_DialogueCanvas.transform;
+        rect.sizeDelta = new Vector2(1100f, headset ? 268f : 230f);
+        m_DialogueText.fontSize = headset ? 48 : 36;
+        m_DialogueText.resizeTextMinSize = headset ? 44 : 24;
+        m_DialogueText.resizeTextMaxSize = m_DialogueText.fontSize;
+    }
+
     void UpdateDialoguePlacement(Camera camera)
     {
-        if (m_DialogueFollow == null && m_DialogueCanvas != null &&
-            !m_DialogueCanvas.TryGetComponent(out m_DialogueFollow))
+        if (m_DialogueFollow == null || m_HeadsetCaption != camera.stereoEnabled)
         {
-            m_DialogueFollow = m_DialogueCanvas.gameObject.AddComponent<SubtitleGazeFollow>();
-            m_DialogueFollow.Configure(DialogueDistance, DialogueViewportY,
-                DialogueRotationSmoothTime, DialoguePositionSmoothTime);
+            if (!m_DialogueCanvas.TryGetComponent(out m_DialogueFollow))
+                m_DialogueFollow = m_DialogueCanvas.gameObject.AddComponent<SubtitleGazeFollow>();
+            ConfigureDialogue(camera, camera.stereoEnabled);
         }
-        if (m_DialogueFollow != null)
-            m_DialogueFollow.Follow(camera, Time.unscaledDeltaTime);
+        m_DialogueFollow.Follow(camera, Time.unscaledDeltaTime);
     }
 
     Material ResolveDialogueOverlayMaterial()
@@ -440,14 +460,8 @@ public sealed class DesktopGameHud : MonoBehaviour
         m_DialogueCanvas.sortingOrder = DialogueSortingOrder;
         if (!m_DialogueCanvas.TryGetComponent(out m_DialogueFollow))
             m_DialogueFollow = m_DialogueCanvas.gameObject.AddComponent<SubtitleGazeFollow>();
-        m_DialogueFollow.Configure(DialogueDistance, DialogueViewportY,
-            DialogueRotationSmoothTime, DialoguePositionSmoothTime);
-
         m_DialogueText.font = DesktopUiStyle.HeadingFont;
-        m_DialogueText.fontSize = 36;
         m_DialogueText.resizeTextForBestFit = true;
-        m_DialogueText.resizeTextMinSize = 24;
-        m_DialogueText.resizeTextMaxSize = 36;
         m_DialogueText.lineSpacing = 1.04f;
         m_DialogueText.alignment = TextAnchor.MiddleCenter;
         DesktopUiStyle.ApplySubtitleShadow(m_DialogueText.rectTransform, 2.2f, 0.90f);

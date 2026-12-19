@@ -16,6 +16,7 @@ public sealed class DesktopVisorHud : MonoBehaviour
     DesktopWaypoint m_Waypoint;
     Canvas m_Canvas;
     RectTransform m_Root;
+    Image m_TokenBackdrop;
     Text m_TokenPercentText;
     Text m_TokenCountText;
     Image m_TokenFill;
@@ -83,18 +84,33 @@ public sealed class DesktopVisorHud : MonoBehaviour
         if (m_Root.parent != camera.transform)
             m_Root.SetParent(camera.transform, false);
         m_Canvas.worldCamera = camera;
-        var windowOpen = m_Desktop != null && m_Desktop.isOpen;
-        var viewportY = windowOpen ? 0.095f : dialogueVisible ? 0.125f : 0.20f;
-        var viewportX = camera.stereoEnabled ? 0.22f : 0.065f;
-        var bottom = camera.ViewportToWorldPoint(new Vector3(viewportX, viewportY, VisorDistance));
-        var offset = camera.transform.InverseTransformPoint(bottom);
-        var position = m_Root.localPosition;
-        position.x = offset.x + m_Root.rect.width * VisorScale * 0.5f;
-        position.y = !Application.isPlaying || offset.y < position.y ? offset.y :
-            Mathf.Lerp(position.y, offset.y, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
-        m_Root.localPosition = position;
+        PlaceTokens(camera, camera.stereoEnabled, m_Desktop != null && m_Desktop.isOpen, dialogueVisible);
         UpdateTokens();
         m_Canvas.enabled = true;
+    }
+
+    void PlaceTokens(Camera camera, bool headset, bool windowOpen, bool dialogueVisible)
+    {
+        Vector3 target;
+        if (headset)
+        {
+            // Keep the whole readout in binocular view, even when it ducks below a caption.
+            var height = windowOpen ? -0.45f : dialogueVisible ? -0.43f : -0.30f;
+            target = new Vector3(-0.30f, height, 1f) * DesktopGameHud.HeadsetHudDepth;
+        }
+        else
+        {
+            var viewportY = windowOpen ? 0.095f : dialogueVisible ? 0.125f : 0.20f;
+            var left = camera.ViewportToWorldPoint(new Vector3(0.065f, viewportY, VisorDistance));
+            target = camera.transform.InverseTransformPoint(left);
+            target.x += m_Root.rect.width * VisorScale * 0.5f;
+        }
+        var current = m_Root.localPosition;
+        if (Application.isPlaying && target.y > current.y && Mathf.Approximately(current.z, target.z))
+            target.y = Mathf.Lerp(current.y, target.y, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+        m_Root.localPosition = target;
+        m_Root.localScale = Vector3.one * (headset ? DesktopGameHud.HeadsetHudDepth * 0.001f : VisorScale);
+        m_TokenBackdrop.enabled = headset;
     }
 
     void UpdateTokens()
@@ -132,15 +148,18 @@ public sealed class DesktopVisorHud : MonoBehaviour
         m_Canvas.sortingOrder = 190;
 
         var panel = DesktopUiStyle.Rect(m_Root, "Tokens Panel", center, center, Vector2.zero, m_Root.sizeDelta);
+        m_TokenBackdrop = DesktopUiStyle.Card(panel, DesktopUiStyle.HoloGlass);
         var left = new Vector2(0f, 0.5f);
         var right = new Vector2(1f, 0.5f);
         m_TokenCountText = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(panel, "Count", left, left,
-            new Vector2(16f, 11f), new Vector2(104f, 48f)), 36, Color.white);
-        var title = DesktopUiStyle.TelemetryLabel(DesktopUiStyle.Rect(panel, "Title", left, left,
-            new Vector2(124f, 9f), new Vector2(88f, 36f)), 22, DesktopUiStyle.HoloDim);
+            new Vector2(16f, 11f), new Vector2(104f, 48f)), 36, Color.white, glow: false);
+        var title = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(panel, "Title", left, left,
+            new Vector2(120f, 10f), new Vector2(88f, 38f)), 26, DesktopUiStyle.HoloDim, TextAnchor.MiddleCenter, glow: false);
         title.text = "TOKENS";
         m_TokenPercentText = DesktopUiStyle.DisplayLabel(DesktopUiStyle.Rect(panel, "Percentage", right, right,
-            new Vector2(-16f, 10f), new Vector2(84f, 44f)), 30, DesktopUiStyle.HoloCyan, TextAnchor.MiddleRight);
+            new Vector2(-16f, 11f), new Vector2(84f, 48f)), 34, DesktopUiStyle.HoloCyan, TextAnchor.MiddleRight, glow: false);
+        DesktopUiStyle.TextGlow(m_TokenCountText.rectTransform, 0.06f, 0.68f);
+        DesktopUiStyle.TextGlow(m_TokenPercentText.rectTransform, 0.06f, 0.68f);
 
         var track = DesktopUiStyle.Rect(panel, "Bar Track", center, center,
             new Vector2(0f, -19f), new Vector2(TokenBarWidth, 10f));

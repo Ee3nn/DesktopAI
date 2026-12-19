@@ -1064,16 +1064,8 @@ PrefabInstance:
       value: Wechat
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 2089708031886539175, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_Name
@@ -1201,16 +1193,8 @@ PrefabInstance:
       value: November
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 2089708031886539175, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_Name
@@ -1421,16 +1405,8 @@ PrefabInstance:
       value: User
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 2089708031886539175, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_Name
@@ -1629,16 +1605,8 @@ PrefabInstance:
       value: Minecraft
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 2089708031886539175, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_Name
@@ -2275,16 +2243,8 @@ PrefabInstance:
       value: 25th
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 2089708031886539175, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_Name
@@ -2721,16 +2681,8 @@ PrefabInstance:
       value: chat-history
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 2089708031886539175, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_Name
@@ -3063,9 +3015,9 @@ MonoBehaviour:
   m_DesktopShortcut: 0
   m_LabelTextColor: {r: 1, g: 1, b: 1, a: 1}
   m_AcceptedFileType: 
-  m_HopperMouthRadius: 0.7
+  m_HopperMouthRadius: 0.5
   m_HopperThroatRadius: 0.18
-  m_HopperLength: 1.1
+  m_HopperLength: 0.9
   m_SuctionAcceleration: 18
   m_SuctionDuration: 0.8
   m_SuctionPointOffset: {x: 0, y: 0, z: 0}
@@ -3248,16 +3200,8 @@ PrefabInstance:
       value: Microsoft Games
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 2089708031886539175, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_Name
@@ -4590,16 +4534,8 @@ PrefabInstance:
       value: Program Files
       objectReference: {fileID: 0}
     - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperLength
-      value: 1.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_AcceptedFileType
       value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 1425548022590545933, guid: 08a167caf5befa449842befc244ea22e, type: 3}
-      propertyPath: m_HopperMouthRadius
-      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 2089708031886539175, guid: 08a167caf5befa449842befc244ea22e, type: 3}
       propertyPath: m_Name

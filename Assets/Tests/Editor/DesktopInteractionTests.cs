@@ -46,7 +46,7 @@ public sealed class DesktopInteractionTests
     [UnityTest]
     public IEnumerator StoredFileIconsSurviveRepeatedTriggerOpensAndLiveRebuilds()
     {
-        var file = File(Vector3.right);
+        var file = File(Vector3.right * 0.7f);
         Release(Grab(file), file);
         var deadline = Time.time + 4f;
         while (file.gameObject.activeSelf && Time.time < deadline)
@@ -97,7 +97,7 @@ public sealed class DesktopInteractionTests
     [UnityTest]
     public IEnumerator ThreeDimensionalFolderRevealsStoredFileWithoutLosingOwnershipUntilGrab()
     {
-        var file = File(Vector3.right);
+        var file = File(Vector3.right * 0.7f);
         Release(Grab(file), file);
         var deadline = Time.time + 4f;
         while (file.gameObject.activeSelf && Time.time < deadline)
@@ -175,7 +175,7 @@ public sealed class DesktopInteractionTests
     [Test]
     public void CancelledGrabDoesNotStoreFile()
     {
-        var file = File(Vector3.forward);
+        var file = File(Vector3.forward * 0.7f);
         Grab(file);
         m_Manager.CancelInteractableSelection((IXRSelectInteractable)file.GetComponent<XRGrabInteractable>());
         Assert.That(file.isBeingStored, Is.False);
@@ -185,7 +185,7 @@ public sealed class DesktopInteractionTests
     [Test]
     public void ReleasingOneOfTwoHandsDoesNotStoreFile()
     {
-        var file = File(Vector3.forward);
+        var file = File(Vector3.forward * 0.7f);
         file.GetComponent<XRGrabInteractable>().selectMode = InteractableSelectMode.Multiple;
         var first = Grab(file);
         var second = Grab(file);
@@ -197,11 +197,15 @@ public sealed class DesktopInteractionTests
     }
 
     [Test]
-    public void ReleaseOutsideHopperDoesNotStoreFile()
+    public void AimedFolderDoesNotPullOrStoreAFileOneMeterAway()
     {
-        var file = File(Vector3.forward * 3f);
-        Release(Grab(file), file);
+        var file = File(Vector3.right);
+        var hand = Grab(file);
+        Assert.That(FolderDropTarget.TryAttractNearest(file, file.GetComponent<Rigidbody>()), Is.False);
+        Assert.That(file.GetComponent<LatticeModifier>(), Is.Null);
+        Release(hand, file);
         Assert.That(file.isBeingStored, Is.False);
+        Assert.That(m_Folder.storedFileCount, Is.Zero);
     }
 
     [Test]
@@ -210,7 +214,7 @@ public sealed class DesktopInteractionTests
         var settings = new UnityEditor.SerializedObject(m_Folder.component);
         settings.FindProperty("m_AcceptedFileType").stringValue = "Blue";
         settings.ApplyModifiedPropertiesWithoutUndo();
-        var file = File(Vector3.forward);
+        var file = File(Vector3.forward * 0.7f);
         Release(Grab(file), file);
         Assert.That(file.isBeingStored, Is.True);
     }
@@ -235,7 +239,7 @@ public sealed class DesktopInteractionTests
     [UnityTest]
     public IEnumerator IntentionalReleaseFinishesStorage()
     {
-        var file = File(Vector3.right);
+        var file = File(Vector3.right * 0.7f);
         var hand = Grab(file);
         // Release before the next physics tick to verify the final drop direction is used.
         Release(hand, file);
@@ -284,7 +288,7 @@ public sealed class DesktopInteractionTests
         wrongSettings.ApplyModifiedPropertiesWithoutUndo();
         var correct = new FolderDropTarget(Child("Correct Folder"));
         correct.transform.localPosition = Vector3.right * 4f;
-        var file = File(Vector3.right + Vector3.up * 0.6f);
+        var file = File(new Vector3(0.5f, 0.6f, 0f));
         file.GetComponent<Rigidbody>().useGravity = true;
         var fileSettings = new UnityEditor.SerializedObject(file.component);
         fileSettings.FindProperty("m_CorrectFolder").objectReferenceValue = correct.component;
@@ -300,8 +304,8 @@ public sealed class DesktopInteractionTests
             yield return null;
         Assert.That(file.gameObject.activeSelf, Is.False, "Wrong destinations now keep the file.");
         Assert.That(m_Folder.storedFileCount, Is.EqualTo(1));
-        DesktopTestAccess.Invoke(file.component.GetType(), "RevealStoredFile", file.component,
-            correct.transform.position + Vector3.forward * 0.7f + Vector3.up * 0.6f);
+        var dropPosition = correct.transform.position + new Vector3(0f, 0.6f, 0.5f);
+        DesktopTestAccess.Invoke(file.component.GetType(), "RevealStoredFile", file.component, dropPosition);
         DesktopTestAccess.Invoke(file.component.GetType(), "AssignStoredFolder", file.component, new object[] { null });
         Assert.That(file.isBeingStored, Is.False);
         Assert.That(m_Folder.storedFileCount, Is.Zero);
@@ -312,7 +316,7 @@ public sealed class DesktopInteractionTests
         Assert.That(file.GetComponent<LatticeModifier>().enabled, Is.False);
         Assert.That(Vector3.Distance(file.transform.lossyScale, originalScale), Is.LessThan(0.001f));
 
-        file.transform.position = correct.transform.position + Vector3.forward * 0.7f + Vector3.up * 0.6f;
+        file.transform.position = dropPosition;
         Physics.SyncTransforms();
         Release(Grab(file), file);
         var storageDeadline = Time.time + 4f;

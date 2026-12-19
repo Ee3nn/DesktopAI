@@ -127,9 +127,9 @@ MonoBehaviour:
   m_LabelTextColor: {r: 1, g: 1, b: 1, a: 1}
   m_AcceptedFileType: Red
   m_SubfolderOpenRadius: 4
-  m_HopperMouthRadius: 0.9
+  m_HopperMouthRadius: 0.5
   m_HopperThroatRadius: 0.18
-  m_HopperLength: 1.5
+  m_HopperLength: 0.9
   m_SuctionAcceleration: 18
   m_SuctionDuration: 0.8
   m_SuctionPointOffset: {x: 0, y: 0, z: 0}

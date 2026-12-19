@@ -15,7 +15,9 @@ Dialogue was rendered offline with Kokoro-82M v1.0 (Apache-2.0 model):
 https://huggingface.co/hexgrad/Kokoro-82M
 https://github.com/thewh1teagle/kokoro-onnx
 Daughter: af_bella. Mom: af_kore. Dad: am_michael.
-Only the rendered audio is needed to play the game.
+Each performance uses line-specific pacing, pitch contours, word stress
+and pauses. The game plays the finished 24 kHz mono recordings without
+a speech model. Clip length controls how long the matching subtitle stays up.
 
 When editing dialogue, update its exact subtitle (including any speaker
 prefix) and recording in the Desktop Audio asset in Resources. Unmatched

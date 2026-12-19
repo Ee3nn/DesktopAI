@@ -1,4 +1,5 @@
 using UnityEngine;
+using Chapter = LevelCompletionFlow.Chapter;
 using Speaker = LevelThreeConflictOrders.Speaker;
 
 [DisallowMultipleComponent]
@@ -18,14 +19,12 @@ public sealed class DesktopAudio : MonoBehaviour
         m_Bank = Resources.Load<DesktopAudioBank>("Desktop Audio");
         if (m_Bank == null)
             throw new MissingReferenceException("The Desktop Audio bank is missing from Resources.");
-        if (m_Bank.music == null)
-            throw new MissingReferenceException("The Desktop Audio bank needs a background music loop.");
         m_Voice = Source("Dialogue Voice");
         m_Voice.priority = 16;
         m_Effects = Source("Desktop Effects");
         m_Fans = Source("Cooling Fans", m_Bank.cooling);
         m_Drive = Source("Drive Activity", m_Bank.drive);
-        m_Music = Source("Background Music", m_Bank.music, spatialBlend: 0f);
+        m_Music = Source("Background Music", m_Bank.MusicFor(Chapter.Tutorial), spatialBlend: 0f);
     }
 
     AudioSource Source(string label, AudioClip loop = null, float spatialBlend = 0.65f)
@@ -86,7 +85,20 @@ public sealed class DesktopAudio : MonoBehaviour
         var blend = 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime);
         m_Fans.volume = Mathf.Lerp(m_Fans.volume, mix * Mathf.Lerp(0.19f, 0.34f, speed), blend);
         m_Drive.volume = Mathf.Lerp(m_Drive.volume, mix * 0.16f, blend);
-        m_Music.volume = Mathf.Lerp(m_Music.volume, mix * 0.2f, blend);
+        var musicVolume = m_Music.clip == m_Bank.music ? 0.2f : 0.12f;
+        m_Music.volume = Mathf.Lerp(m_Music.volume, mix * musicVolume, blend);
+    }
+
+    internal void SetChapterMusic(Chapter chapter)
+    {
+        // Chapters can share a live desktop, while opening a folder changes the active scene.
+        var clip = m_Bank.MusicFor(chapter);
+        if (m_Music.clip == clip)
+            return;
+        m_Music.Stop();
+        m_Music.clip = clip;
+        m_Music.volume = 0f;
+        m_Music.Play();
     }
 
     internal AudioClip PlayVoice(string line, Speaker speaker)

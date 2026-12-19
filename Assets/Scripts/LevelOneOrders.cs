@@ -93,6 +93,7 @@ public sealed class LevelOneOrders : MonoBehaviour
         m_PlayerHead = camera.transform;
         m_Budget = new DesktopTokenBudget(TimeLimitSeconds, m_PlayerHead.position);
         m_LevelScenePath = gameObject.scene.path;
+        DesktopAudio.current?.SetChapterMusic(LevelCompletionFlow.Chapter.LevelOne);
         m_Hud.SetTokens(DesktopGameHud.TokenCapacity);
         RefreshObjectives();
         m_Ready = true;

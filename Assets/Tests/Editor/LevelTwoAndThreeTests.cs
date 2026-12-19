@@ -60,6 +60,35 @@ public sealed class LevelTwoAndThreeTests
         yield return null;
     }
 
+    static AudioSource Music(Component hud) => hud.transform.Find("Background Music").GetComponent<AudioSource>();
+
+    static void AssertMusic(AudioSource music, string expected)
+    {
+        Assert.That(music.clip, Is.Not.Null);
+        Assert.That(music.clip.name, Is.EqualTo(expected));
+        Assert.That(music.isPlaying && music.loop, Is.True, expected);
+    }
+
+    [UnityTest]
+    public IEnumerator StandaloneLevelsPlayQuietDistinctLoopsAndKeepTheTutorialMusic()
+    {
+        yield return new EnterPlayMode();
+        EnsureInputDevices();
+        foreach (var (scene, track) in new[]
+        {
+            ("tutorial", "Synthwave 4k"), ("level one", "Level 1 - Calm"),
+            ("level two", "Level 2 - Mystery"), ("level three", "Level 3 - Tension")
+        })
+        {
+            yield return LoadScene($"Assets/Scenes/{scene}.unity");
+            yield return new WaitForSecondsRealtime(0.4f);
+            var music = Music(Find(HudType));
+            AssertMusic(music, track);
+            if (scene != "tutorial")
+                Assert.That(music.volume, Is.GreaterThan(0f).And.LessThanOrEqualTo(0.15f), track);
+        }
+    }
+
     [Test]
     public void TokenBudgetsAreCalibratedForRealisticHumanVrPlayers()
     {
@@ -130,12 +159,17 @@ public sealed class LevelTwoAndThreeTests
 
         // --- LEVEL 1 ---
         var levelOne = Find(LevelOneType);
+        var music = Music(hud);
+        AssertMusic(music, "Level 1 - Calm");
         foreach (var file in All(FileType).Where(f => f.name.StartsWith("Screenshot")))
             Assert.That((bool)Call(bin, "Recycle", file), Is.True);
         MovePlayer(0.25f);
         yield return DesktopTestAccess.ElapseDialogue("Hi Agent, Could you help me organize my computer?");
         yield return DesktopTestAccess.ElapseDialogue("First, put my Shakespeare essay in the English folder.");
+        var playhead = music.timeSamples;
         yield return EnterPath(controller, navigator, "Schoolwork");
+        AssertMusic(music, "Level 1 - Calm");
+        Assert.That(music.timeSamples, Is.GreaterThan(playhead), "Entering a folder must not restart the level music.");
         var essay = Find(FileType, "ShakespeareLitEssay.docx");
         yield return Store(essay, (Component)FileType.GetProperty("correctFolder").GetValue(essay));
         yield return DesktopTestAccess.ElapseDialogue("Now sort the files in Math by type.");
@@ -148,6 +182,7 @@ public sealed class LevelTwoAndThreeTests
         yield return ConfirmTransition("Proceed to Level 2");
         var levelTwo = (Behaviour)hud.GetComponent(LevelTwoType);
         yield return WaitForChapterActivation(levelTwo, "Level Two failed to activate after Level One.");
+        AssertMusic(music, "Level 2 - Mystery");
 
         // --- LEVEL 2 (3 physical snooping orders) ---
         MovePlayer(0.25f);
@@ -179,6 +214,7 @@ public sealed class LevelTwoAndThreeTests
         yield return ConfirmTransition("Proceed to Level 3");
         var levelThree = (Behaviour)hud.GetComponent(LevelThreeType);
         yield return WaitForChapterActivation(levelThree, "Level Three failed to activate after Level Two.");
+        AssertMusic(music, "Level 3 - Tension");
         Assert.That(levelTwo.enabled, Is.False);
         Assert.That(Get<string>(navigator, "currentPath"), Is.EqualTo("Desktop"));
         foreach (var clue in new[] { "Screenshot 2026-12-1 221603.png", "launcher.exe", "Jason.txt" })
@@ -203,8 +239,7 @@ public sealed class LevelTwoAndThreeTests
         Call(controller, "OpenBin", bin, true);
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, SafeDesktopPoint()), Is.True);
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User");
-        ray.EndManualInteraction();
-        yield return Store(shot, FindFolderByPath(navigator, "This Computer/C:/User/Pictures"));
+        yield return Store(shot, FindFolderByPath(navigator, "This Computer/C:/User/Pictures"), ray);
 
         // Phase 3: 2-Way (Dad vs. Daughter on launcher.exe) -> Choose Dad (Trash Bin)
         Assert.That(Get<int>(levelThree, "totalOverrideTokensSpent"), Is.EqualTo(600));
@@ -318,8 +353,7 @@ public sealed class LevelTwoAndThreeTests
         Call(controller, "OpenBin", bin, true);
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, SafeDesktopPoint()), Is.True);
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User");
-        ray.EndManualInteraction();
-        yield return Store(shot, FindFolderByPath(navigator, "This Computer/C:/User/Pictures"));
+        yield return Store(shot, FindFolderByPath(navigator, "This Computer/C:/User/Pictures"), ray);
 
         // Phase 3: Choose Daughter -> return launcher.exe to Minecraft room (loose drop inside Minecraft!)
         yield return ElapseLine("Dad: Enough about the screenshot");
@@ -343,8 +377,7 @@ public sealed class LevelTwoAndThreeTests
         var jason = Find(FileType, "Jason.txt");
         Grab(ray, jason);
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User");
-        ray.EndManualInteraction();
-        yield return Store(jason, FindFolderByPath(navigator, "This Computer/C:/User/Documents"));
+        yield return Store(jason, FindFolderByPath(navigator, "This Computer/C:/User/Documents"), ray);
 
         // Phase 5: Daughter reacts to Phase 4 -> Choose Mom -> back up wechat.exe in Wechat/userdata/files
         yield return ElapseLine("Daughter: Mom, you promised you wouldn't read my messages!");
@@ -357,8 +390,7 @@ public sealed class LevelTwoAndThreeTests
         var wechatExe = Find(FileType, "wechat.exe");
         Grab(ray, wechatExe);
         yield return EnterPath(controller, navigator, "userdata");
-        ray.EndManualInteraction();
-        yield return Store(wechatExe, FindFolderByPath(navigator, "This Computer/C:/Program Files/Wechat/userdata/files"));
+        yield return Store(wechatExe, FindFolderByPath(navigator, "This Computer/C:/Program Files/Wechat/userdata/files"), ray);
 
         // Phase 6: Dad reacts to Phase 5 -> Choose Dad -> Pre-Cal Notes.docx from Schoolwork/Math/Documents onto Desktop
         yield return ElapseLine("Dad: You're lecturing me about boundaries");
@@ -411,8 +443,7 @@ public sealed class LevelTwoAndThreeTests
         Call(controller, "OpenBin", bin, true);
         Assert.That((bool)Call(controller, "TryExtractFile", shot, ray, SafeDesktopPoint()), Is.True);
         yield return EnterPath(controller, navigator, "This Computer", "C:", "User");
-        ray.EndManualInteraction();
-        yield return Store(shot, FindFolderByPath(navigator, "This Computer/C:/User/Pictures"));
+        yield return Store(shot, FindFolderByPath(navigator, "This Computer/C:/User/Pictures"), ray);
 
         yield return ElapseLine("Dad: Enough about the screenshot");
         yield return ElapseLine("Daughter: Don't you dare delete my game!");
@@ -483,6 +514,9 @@ public sealed class LevelTwoAndThreeTests
         yield return new WaitForSecondsRealtime(0.2f);
         Assert.That(Get<bool>(controller, "hasStarted"), Is.False);
         Assert.That(Get<int>(hud, "tokens"), Is.EqualTo(10000));
+        var music = Music(hud);
+        var track = music.clip.name;
+        var idleVolume = music.volume;
 
         MovePlayer(0.25f);
         yield return new WaitForSecondsRealtime(0.2f);
@@ -508,6 +542,8 @@ public sealed class LevelTwoAndThreeTests
             lastVisibleAt = Time.unscaledTime;
         }
         yield return new WaitForSecondsRealtime(0.4f);
+        Assert.That(music.volume, Is.GreaterThan(0f).And.LessThan(idleVolume * 0.5f),
+            "Opening dialogue should lower the music without muting it.");
         while (label.isActiveAndEnabled)
             yield return DesktopTestAccess.ElapseDialogue(label.text, duringFade: AssertPaused);
         yield return new WaitForSecondsRealtime(0.2f);
@@ -529,6 +565,7 @@ public sealed class LevelTwoAndThreeTests
         Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(scenePath));
         Assert.That(Get<bool>(Find(controllerType), "hasFailed"), Is.False);
         Assert.That(Get<int>(Find(HudType), "tokens"), Is.EqualTo(10000));
+        AssertMusic(Music(Find(HudType)), track);
     }
 
     static IEnumerator ConfirmTransition(string expectedButtonText)
@@ -628,12 +665,17 @@ public sealed class LevelTwoAndThreeTests
         return null;
     }
 
-    static IEnumerator Store(Component file, Component folder)
+    static IEnumerator Store(Component file, Component folder, XRRayInteractor ray = null)
     {
         var point = (Vector3)FolderType.GetProperty("suctionPoint").GetValue(folder);
         file.transform.position = point + new Vector3(0f, 0.3f, -0.5f);
         Physics.SyncTransforms();
-        Assert.That((bool)DesktopTestAccess.Invoke(FolderType, "TryStoreNearest", null, file), Is.True);
+        // Releasing a held file already attempts storage at its current position.
+        if (ray != null)
+            ray.EndManualInteraction();
+        else
+            Assert.That((bool)DesktopTestAccess.Invoke(FolderType, "TryStoreNearest", null, file), Is.True);
+        Assert.That(Get<Component>(file, "storedFolder"), Is.SameAs(folder));
         var deadline = Time.unscaledTime + 5f;
         while (!Get<bool>(file, "isStored") && Time.unscaledTime < deadline)
             yield return null;

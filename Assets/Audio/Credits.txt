@@ -7,10 +7,18 @@ Drive: dav0r, computer hum and hard-drive activity
 https://freesound.org/people/dav0r/sounds/381258/
 Both recordings were filtered, level-matched and crossfaded into mono loops.
 
-Background music (CC0 1.0)
+Tutorial music (CC0 1.0)
 Synthwave 4k by The Cynic Project / cynicmusic.com / pixelsphere.org
 https://opengameart.org/content/calm-ambient-1-synthwave-4k
 Edited into a stereo loop that plays quietly under the dialogue.
+
+Level music
+Each stereo loop combines original synthesizer parts with a recording
+from SRG774's Dark Sci-Fi Audio Pack (CC0 1.0):
+https://opengameart.org/content/dark-sci-fi-audio-pack
+Level 1 - Open Circuit: warm keys over "Airy".
+Level 2 - Glass Partition: reversed chimes over "Sector".
+Level 3 - Clock Skew: a building pulse over "Pulse".
 
 Folder filing cue (CC0 1.0)
 Kenney, Interface Sounds, select_006
@@ -21,14 +29,11 @@ The grab, drop, click, recycle, incoming order and warning cues were
 synthesized for this project.
 
 Dialogue was rendered offline with Apache-2.0 models.
-Daughter and Mom: original synthetic voices designed from text with
-Qwen3-TTS VoiceDesign. Their own generated samples were used with
-Qwen3-TTS Base to keep each character consistent across lines.
+Daughter, Mom and Dad are original synthetic voices designed from text
+with Qwen3-TTS VoiceDesign. Each character's own generated samples were
+used with Qwen3-TTS Base to keep their voice consistent across lines.
 https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign
 https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base
-Dad: am_michael from Kokoro-82M v1.0.
-https://huggingface.co/hexgrad/Kokoro-82M
-https://github.com/thewh1teagle/kokoro-onnx
 
 The game plays the finished 24 kHz mono recordings without
 a speech model. Clip length controls how long the matching subtitle stays up.

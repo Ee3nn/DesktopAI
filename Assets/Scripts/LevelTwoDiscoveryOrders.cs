@@ -78,6 +78,7 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
         m_PlayerHead = camera.transform;
         m_OpeningDelay = new FirstOrderDelay(m_PlayerHead.position, m_FirstOrderDelay);
         m_Budget = new DesktopTokenBudget(TimeLimitSeconds, m_PlayerHead.position);
+        DesktopAudio.current?.SetChapterMusic(LevelCompletionFlow.Chapter.LevelTwo);
         m_Hud.SetTokens(DesktopGameHud.TokenCapacity);
         m_Hud.dialogueFinished += OnDialogueFinished;
         foreach (var order in m_Orders)

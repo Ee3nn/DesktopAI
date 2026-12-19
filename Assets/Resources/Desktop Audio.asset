@@ -15,6 +15,9 @@ MonoBehaviour:
   cooling: {fileID: 8300000, guid: e65e98f4499d5feda8c5da4c41a6d4d4, type: 3}
   drive: {fileID: 8300000, guid: c17e03a25b6459409420adb34b1defbe, type: 3}
   music: {fileID: 8300000, guid: d6e2603018da433799a9fcb7f7b44da6, type: 3}
+  levelOneMusic: {fileID: 8300000, guid: d7d7faf971b74eb0b862a5b0d40ed7f9, type: 3}
+  levelTwoMusic: {fileID: 8300000, guid: 24da7f85f15f4d9dbd27b53cdfc663c1, type: 3}
+  levelThreeMusic: {fileID: 8300000, guid: 7453dc99f04c4ff98c90df8cc0c4ac9d, type: 3}
   grab: {fileID: 8300000, guid: 44ee0d66f319513abd9d4190d33a6d42, type: 3}
   drop: {fileID: 8300000, guid: fca80aa2a0855cffa421a32db0579b39, type: 3}
   click: {fileID: 8300000, guid: 30bfc646dfef5779a5ccfea0f935a092, type: 3}

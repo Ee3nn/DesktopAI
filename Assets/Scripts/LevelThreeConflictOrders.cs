@@ -103,6 +103,7 @@ public sealed class LevelThreeConflictOrders : MonoBehaviour
         m_PlayerHead = camera.transform;
         m_OpeningDelay = new FirstOrderDelay(m_PlayerHead.position, m_FirstOrderDelay);
         m_Budget = new DesktopTokenBudget(TimeLimitSeconds, m_PlayerHead.position);
+        DesktopAudio.current?.SetChapterMusic(LevelCompletionFlow.Chapter.LevelThree);
         m_Hud.SetTokens(DesktopGameHud.TokenCapacity);
         m_Hud.dialogueFinished += OnDialogueFinished;
         foreach (var phase in m_Phases)

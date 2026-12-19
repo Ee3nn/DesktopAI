@@ -4642,8 +4642,7 @@ MonoBehaviour:
     to either of them\u2014stand by for MY orders."
   m_Phases:
   - introDialogue:
-    - 'Daughter: This is MY computer! Agent, throw Screenshot 2026-12-1 221603.png
-      right back into the Trash Bin!'
+    - 'Daughter: This is MY computer! Agent, put that screenshot back in the trash!'
     options:
     - speaker: 0
       objective: '[Daughter] Drop Screenshot 2026-12-1 221603.png into the Trash
@@ -4654,9 +4653,8 @@ MonoBehaviour:
       destination: {fileID: 0}
     overrideTokenCost: 0
   - introDialogue:
-    - 'Mom: Oh no you don''t! That screenshot has a 10:16 PM timestamp!'
-    - 'Mom: Agent, override her! Pull Screenshot 2026-12-1 221603.png back out of
-      the Trash Bin and store it in C:/User/Pictures!'
+    - 'Mom: 10:16 PM? You told me you were asleep!'
+    - 'Mom: Agent, get that screenshot back. Put it in Pictures.'
     options:
     - speaker: 2
       objective: '[Mom] Restore Screenshot 2026-12-1 221603.png and store it in C:/User/Pictures.'
@@ -4666,10 +4664,10 @@ MonoBehaviour:
       destination: {fileID: 7751421282984064132}
     overrideTokenCost: 300
   - introDialogue:
-    - "Dad: Enough about the screenshot\u2014Minecraft is why her math grades slipped!
-      Agent, drag launcher.exe into the Trash Bin!"
-    - 'Daughter: Don''t you dare delete my game! Agent, return launcher.exe to the
-      Minecraft folder!'
+    - 'Dad: Enough about the screenshot! Her math grades are slipping. Delete the
+      Minecraft launcher.'
+    - 'Daughter: Don''t you dare delete my game! Put the launcher back in the Minecraft
+      folder!'
     options:
     - speaker: 1
       objective: '[Dad] Delete launcher.exe in the Trash Bin.'
@@ -4686,10 +4684,8 @@ MonoBehaviour:
       destination: {fileID: 349133923}
     overrideTokenCost: 300
   - introDialogue:
-    - "Mom: Forget the game\u2014who is Jason?! Agent, file Jason.txt into C:/User/Documents
-      so I can read the whole log!"
-    - 'Daughter: That''s a private conversation, Mom! Agent, throw Jason.txt into
-      the Trash Bin right now!'
+    - 'Mom: Forget the game. Who''s Jason? Put that chat in Documents.'
+    - 'Daughter: Mom, that''s private! Delete my chat with Jason!'
     options:
     - speaker: 2
       objective: '[Mom] Store Jason.txt in C:/User/Documents.'
@@ -4706,10 +4702,9 @@ MonoBehaviour:
       destination: {fileID: 0}
     overrideTokenCost: 300
   - introDialogue:
-    - 'Dad: This whole mess started because YOU let her install WeChat! Agent, go
-      to C:/Program Files/Wechat and drop wechat.exe into the Trash Bin!'
-    - "Mom: Don't delete WeChat\u2014that's how she texts me after school! Agent,
-      back up wechat.exe into Wechat/userdata/files!"
+    - 'Dad: You let her install WeChat! Agent, delete the app.'
+    - 'Mom: Don''t delete WeChat! That''s how she texts me after school. Back it
+      up in Files.'
     options:
     - speaker: 1
       objective: '[Dad] Move wechat.exe into the Trash Bin.'
@@ -4727,12 +4722,9 @@ MonoBehaviour:
       destination: {fileID: 7751421282984064129}
     overrideTokenCost: 300
   - introDialogue:
-    - 'Daughter: STOP ALL OF THIS! Agent, get Screenshot 2026-12-1 221603.png out
-      of C:/User/Pictures and drop it in the Trash Bin!'
-    - "Mom: Agent, ignore her\u2014bring ShakespeareLitEssay.docx out of Schoolwork/English
-      onto the Desktop so I can check her homework!"
-    - 'Dad: No! Bring Pre-Cal Notes.docx out of Schoolwork/Math/Documents onto the
-      Desktop right now!'
+    - 'Daughter: Both of you, stop! Delete that screenshot from Pictures!'
+    - 'Mom: Agent, ignore her. Put her Shakespeare essay on the desktop.'
+    - 'Dad: No! Put her pre-calc notes on the desktop first!'
     options:
     - speaker: 0
       objective: '[Daughter] Move Screenshot 2026-12-1 221603.png from C:/User/Pictures

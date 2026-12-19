@@ -105,19 +105,19 @@ public static class LevelProgressionSetup
         orders.arraySize = 3;
 
         SetLevelTwoOrder(orders.GetArrayElementAtIndex(0),
-            "Mom: She rushed to empty her screen when I walked past. Pull Screenshot 2026-12-1 221603.png out of the Trash Bin and leave it on the Desktop so I can check the timestamp.",
+            "Mom: She thinks I didn't see her delete it. Put the December 1st screenshot back on the desktop.",
             "Mom: Restore Screenshot 2026-12-1 221603.png from the Trash Bin onto the Desktop.",
             FindFile(scene, "Screenshot 2026-12-1 221603.png"),
             DesktopOrderDestinationKind.Desktop, null);
 
         SetLevelTwoOrder(orders.GetArrayElementAtIndex(1),
-            "Dad: I knew that laptop fan wasn't running for homework. Bring Minecraft's launcher.exe out to the Desktop so I can see what she stayed up playing.",
+            "Dad: I bet she was up playing Minecraft. Put the launcher on the desktop.",
             "Dad: Bring launcher.exe from Minecraft onto the Desktop.",
             FindFile(scene, "launcher.exe"),
             DesktopOrderDestinationKind.Desktop, null);
 
         SetLevelTwoOrder(orders.GetArrayElementAtIndex(2),
-            "Mom: Hold on, I hear her coming upstairs—quick, bring Jason.txt from her November 25th WeChat chat history onto the Desktop so we can read it later!",
+            "Mom: She's coming upstairs! Quick, put Jason's chat from November 25th on the desktop.",
             "Mom: Bring Jason.txt from WeChat's November 25th chat history onto the Desktop.",
             FindFile(scene, "Jason.txt"),
             DesktopOrderDestinationKind.Desktop, null);
@@ -160,7 +160,7 @@ public static class LevelProgressionSetup
         SetPhase(phases.GetArrayElementAtIndex(0), 0,
             new[]
             {
-                "Daughter: This is MY computer! Agent, throw Screenshot 2026-12-1 221603.png right back into the Trash Bin!"
+                "Daughter: This is MY computer! Agent, put that screenshot back in the trash!"
             },
             new OptionSpec(LevelThreeConflictOrders.Speaker.Daughter,
                 "[Daughter] Drop Screenshot 2026-12-1 221603.png into the Trash Bin.",
@@ -170,8 +170,8 @@ public static class LevelProgressionSetup
         SetPhase(phases.GetArrayElementAtIndex(1), LevelThreeConflictOrders.DefaultOverrideTokenCost,
             new[]
             {
-                "Mom: Oh no you don't! That screenshot has a 10:16 PM timestamp!",
-                "Mom: Agent, override her! Pull Screenshot 2026-12-1 221603.png back out of the Trash Bin and store it in C:/User/Pictures!"
+                "Mom: 10:16 PM? You told me you were asleep!",
+                "Mom: Agent, get that screenshot back. Put it in Pictures."
             },
             new OptionSpec(LevelThreeConflictOrders.Speaker.Mom,
                 "[Mom] Restore Screenshot 2026-12-1 221603.png and store it in C:/User/Pictures.",
@@ -181,8 +181,8 @@ public static class LevelProgressionSetup
         SetPhase(phases.GetArrayElementAtIndex(2), LevelThreeConflictOrders.DefaultOverrideTokenCost,
             new[]
             {
-                "Dad: Enough about the screenshot—Minecraft is why her math grades slipped! Agent, drag launcher.exe into the Trash Bin!",
-                "Daughter: Don't you dare delete my game! Agent, return launcher.exe to the Minecraft folder!"
+                "Dad: Enough about the screenshot! Her math grades are slipping. Delete the Minecraft launcher.",
+                "Daughter: Don't you dare delete my game! Put the launcher back in the Minecraft folder!"
             },
             new OptionSpec(LevelThreeConflictOrders.Speaker.Dad,
                 "[Dad] Delete launcher.exe in the Trash Bin.",
@@ -197,8 +197,8 @@ public static class LevelProgressionSetup
         SetPhase(phases.GetArrayElementAtIndex(3), LevelThreeConflictOrders.DefaultOverrideTokenCost,
             new[]
             {
-                "Mom: Forget the game—who is Jason?! Agent, file Jason.txt into C:/User/Documents so I can read the whole log!",
-                "Daughter: That's a private conversation, Mom! Agent, throw Jason.txt into the Trash Bin right now!"
+                "Mom: Forget the game. Who's Jason? Put that chat in Documents.",
+                "Daughter: Mom, that's private! Delete my chat with Jason!"
             },
             new OptionSpec(LevelThreeConflictOrders.Speaker.Mom,
                 "[Mom] Store Jason.txt in C:/User/Documents.",
@@ -213,8 +213,8 @@ public static class LevelProgressionSetup
         SetPhase(phases.GetArrayElementAtIndex(4), LevelThreeConflictOrders.DefaultOverrideTokenCost,
             new[]
             {
-                "Dad: This whole mess started because YOU let her install WeChat! Agent, go to C:/Program Files/Wechat and drop wechat.exe into the Trash Bin!",
-                "Mom: Don't delete WeChat—that's how she texts me after school! Agent, back up wechat.exe into Wechat/userdata/files!"
+                "Dad: You let her install WeChat! Agent, delete the app.",
+                "Mom: Don't delete WeChat! That's how she texts me after school. Back it up in Files."
             },
             new OptionSpec(LevelThreeConflictOrders.Speaker.Dad,
                 "[Dad] Move wechat.exe into the Trash Bin.",
@@ -229,9 +229,9 @@ public static class LevelProgressionSetup
         SetPhase(phases.GetArrayElementAtIndex(5), LevelThreeConflictOrders.DefaultOverrideTokenCost,
             new[]
             {
-                "Daughter: STOP ALL OF THIS! Agent, get Screenshot 2026-12-1 221603.png out of C:/User/Pictures and drop it in the Trash Bin!",
-                "Mom: Agent, ignore her—bring ShakespeareLitEssay.docx out of Schoolwork/English onto the Desktop so I can check her homework!",
-                "Dad: No! Bring Pre-Cal Notes.docx out of Schoolwork/Math/Documents onto the Desktop right now!"
+                "Daughter: Both of you, stop! Delete that screenshot from Pictures!",
+                "Mom: Agent, ignore her. Put her Shakespeare essay on the desktop.",
+                "Dad: No! Put her pre-calc notes on the desktop first!"
             },
             new OptionSpec(LevelThreeConflictOrders.Speaker.Daughter,
                 "[Daughter] Move Screenshot 2026-12-1 221603.png from C:/User/Pictures into the Trash Bin.",

@@ -84,7 +84,7 @@ public sealed class DesktopWallStatusTests
     {
         Camera.main.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>().transform.position += Vector3.right * 0.25f;
         yield return DesktopTestAccess.ElapseDialogue("Hi Agent,", startsWith: true);
-        yield return DesktopTestAccess.ElapseDialogue("Move all the literature essays", startsWith: true);
+        yield return DesktopTestAccess.ElapseDialogue("First, put my Shakespeare essay", startsWith: true);
     }
 
     static RectTransform AssertStage(Transform panel, string prefix)

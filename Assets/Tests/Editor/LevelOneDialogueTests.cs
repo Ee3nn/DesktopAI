@@ -181,8 +181,8 @@ public sealed class LevelOneDialogueTests
         var text = Caption.Find("Dialogue").GetComponent<Text>();
         var voice = m_Hud.transform.Find("Dialogue Voice").GetComponent<AudioSource>();
         void Show(string line) => DesktopTestAccess.Invoke(HudType, "SetDialogueSubtitle", m_Hud, line);
-        Show("Mom: Oh no you don't! That screenshot has a 10:16 PM timestamp!");
-        Assert.That(text.text, Is.EqualTo("Oh no you don't! That screenshot has a 10:16 PM timestamp!"));
+        Show("Mom: 10:16 PM? You told me you were asleep!");
+        Assert.That(text.text, Is.EqualTo("10:16 PM? You told me you were asleep!"));
         Assert.That(text.color.r, Is.GreaterThan(text.color.b));
         var first = voice.clip;
         Assert.That(first.name, Does.EndWith("_Mom"));
@@ -431,7 +431,7 @@ public sealed class LevelOneDialogueTests
             m_Camera.targetTexture = target;
             m_Camera.aspect = 800f / 600f;
             DesktopTestAccess.Invoke(HudType, "SetDialogueSubtitle", m_Hud,
-                "Within the math folder, move all the files into their corresponding file type folders");
+                "Now sort the files in Math by type.");
             Canvas.ForceUpdateCanvases();
             var graphics = Caption.GetComponentsInChildren<Graphic>();
             var overlay = graphics[0].material;

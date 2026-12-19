@@ -243,14 +243,14 @@ public sealed class ChapterFlowTests
         var origin = Camera.main.GetComponentInParent<XROrigin>();
         origin.transform.position += Vector3.right * 0.2f;
         yield return DesktopTestAccess.ElapseDialogue("Hi Agent, Could you help me organize my computer?");
-        yield return DesktopTestAccess.ElapseDialogue("Move all the literature essays into the English folder.");
+        yield return DesktopTestAccess.ElapseDialogue("First, put my Shakespeare essay in the English folder.");
         Assert.That(WallText(), Does.Contain("Go to: Desktop/Schoolwork"));
         Assert.That(WallText(), Does.Contain("Drop ShakespeareLitEssay.docx into Desktop/Schoolwork/English"));
         var desktopHeadPosition = Camera.main.transform.position;
         yield return EnterPath(controller, navigator, "Schoolwork");
         var essay = Find(FileType, "ShakespeareLitEssay.docx");
         yield return Store(essay, (Component)FileType.GetProperty("correctFolder").GetValue(essay));
-        yield return DesktopTestAccess.ElapseDialogue("Within the math folder, move all the files into their corresponding file type folders.");
+        yield return DesktopTestAccess.ElapseDialogue("Now sort the files in Math by type.");
         Assert.That(WallText(), Does.Contain("Desktop/Schoolwork/Math/Documents"));
         Call(controller, "Open", Find(FolderType, "Math"), true);
         yield return Navigation(navigator);
@@ -343,7 +343,7 @@ public sealed class ChapterFlowTests
         var navigator = hud.GetComponent(NavigatorType);
         var bin = Find(RuntimeType("RecycleBin"));
         Camera.main.GetComponentInParent<XROrigin>().transform.position += Vector3.right * 0.2f;
-        yield return DesktopTestAccess.ElapseDialogue("Mom: She rushed to empty her screen when I walked past. Pull Screenshot 2026-12-1 221603.png out of the Trash Bin and leave it on the Desktop so I can check the timestamp.");
+        yield return DesktopTestAccess.ElapseDialogue("Mom: She thinks I didn't see her delete it. Put the December 1st screenshot back on the desktop.");
         Assert.That(WallText(), Does.Contain("Desktop/Trash Bin"));
         Assert.That(WallText(), Does.Contain("Screenshot 2026-12-1 221603.png"));
         var ray = CreateRay();
@@ -354,7 +354,7 @@ public sealed class ChapterFlowTests
         ray.EndManualInteraction();
         yield return null;
 
-        yield return DesktopTestAccess.ElapseDialogue("Dad: I knew that laptop fan wasn't running for homework. Bring Minecraft's launcher.exe out to the Desktop so I can see what she stayed up playing.");
+        yield return DesktopTestAccess.ElapseDialogue("Dad: I bet she was up playing Minecraft. Put the launcher on the desktop.");
         Assert.That(WallText(), Does.Contain("This Computer/D:/Microsoft Games/Minecraft"));
         Assert.That(WallText(), Does.Contain("launcher.exe"));
         yield return EnterPath(controller, navigator, "This Computer", "D:", "Microsoft Games", "Minecraft");
@@ -364,7 +364,7 @@ public sealed class ChapterFlowTests
         ray.EndManualInteraction();
         yield return null;
 
-        yield return DesktopTestAccess.ElapseDialogue("Mom: Hold on, I hear her coming upstairs—quick, bring Jason.txt from her November 25th WeChat chat history onto the Desktop so we can read it later!");
+        yield return DesktopTestAccess.ElapseDialogue("Mom: She's coming upstairs! Quick, put Jason's chat from November 25th on the desktop.");
         Assert.That(WallText(), Does.Contain("This Computer/C:/Program Files/Wechat/userdata/chat-history/November/25th"));
         Assert.That(WallText(), Does.Contain("Jason.txt"));
         yield return EnterPath(controller, navigator, "This Computer", "C:", "Program Files", "Wechat",

@@ -76,14 +76,14 @@ public static class LevelOneSetup
         list.arraySize = 3;
         SetOrder(list.GetArrayElementAtIndex(0),
             "Move ShakespeareLitEssay.docx into Schoolwork / English.",
-            "Move all the literature essays into the English folder.", File("ShakespeareLitEssay.docx"));
+            "First, put my Shakespeare essay in the English folder.", File("ShakespeareLitEssay.docx"));
         SetOrder(list.GetArrayElementAtIndex(1),
             "Within Math, move the files into Documents, PDFs and PPTs. Enter Schoolwork / Math to begin.",
-            "Within the math folder, move all the files into their corresponding file type folders.",
+            "Now sort the files in Math by type.",
             File("Pre-Cal Notes.docx"), File("MathematicsCore2019.pdf"), File("3rdMTPresentation.pptx"));
         SetOrder(list.GetArrayElementAtIndex(2),
             "Delete both desktop screenshots by dropping them into the Trash Bin.",
-            "Delete both desktop screenshots by dropping them into the Trash Bin.",
+            "Oh, and delete both screenshots on my desktop.",
             File("Screenshot 2026-12-1 221603.png"), File("Screenshot 2026-12-4 083435.png"));
         list.GetArrayElementAtIndex(2).FindPropertyRelative("recycle").boolValue = true;
         settings.ApplyModifiedPropertiesWithoutUndo();

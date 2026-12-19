@@ -145,13 +145,20 @@ public sealed class LevelOneTests
             Assert.That(list.GetArrayElementAtIndex(2).FindPropertyRelative("files").arraySize, Is.EqualTo(2));
             var subtitles = new[]
             {
-                "Move all the literature essays into the English folder.",
-                "Within the math folder, move all the files into their corresponding file type folders.",
-                "Delete both desktop screenshots by dropping them into the Trash Bin."
+                "First, put my Shakespeare essay in the English folder.",
+                "Now sort the files in Math by type.",
+                "Oh, and delete both screenshots on my desktop."
             };
+            var bank = Resources.Load<ScriptableObject>("Desktop Audio");
+            Assert.That(bank, Is.Not.Null);
             for (var index = 0; index < list.arraySize; index++)
-                Assert.That(list.GetArrayElementAtIndex(index).FindPropertyRelative("subtitle").stringValue,
-                    Is.EqualTo(subtitles[index]));
+            {
+                var line = list.GetArrayElementAtIndex(index).FindPropertyRelative("subtitle").stringValue;
+                Assert.That(line, Is.EqualTo(subtitles[index]));
+                var voice = (AudioClip)DesktopTestAccess.Invoke(bank.GetType(), "VoiceFor", bank, line);
+                Assert.That(voice, Is.Not.Null, line);
+                Assert.That(voice.name, Is.EqualTo($"L1_Order{index + 1}_Daughter"));
+            }
             var destinations = new Dictionary<string, string>
             {
                 { "ShakespeareLitEssay.docx", "English" }, { "Pre-Cal Notes.docx", "Documents" },

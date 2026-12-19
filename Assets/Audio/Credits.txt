@@ -7,13 +7,14 @@ Drive: dav0r, computer hum and hard-drive activity
 https://freesound.org/people/dav0r/sounds/381258/
 Both recordings were filtered, level-matched and crossfaded into mono loops.
 
-The grab, drop, click, file, recycle, incoming order and warning cues were
-synthesized for this project.
+The grab, drop, click, recycle, incoming order and warning cues were
+synthesized for this project. File.wav is an original paper shuffle and
+click for moving a file into a folder, separate from the loose drop cue.
 
 Dialogue was rendered offline with Kokoro-82M v1.0 (Apache-2.0 model):
 https://huggingface.co/hexgrad/Kokoro-82M
 https://github.com/thewh1teagle/kokoro-onnx
-Daughter: af_bella. Mom: af_heart. Dad: am_michael.
+Daughter: af_bella. Mom: af_kore. Dad: am_michael.
 Only the rendered audio is needed to play the game.
 
 When editing dialogue, update its exact subtitle (including any speaker

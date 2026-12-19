@@ -213,6 +213,7 @@ public sealed class DesktopTokenBudget
     Vector3 m_InitialHeadPosition;
     bool m_HasInitialPosition;
     bool m_Started;
+    bool m_PausedLastFrame;
     float m_ActiveElapsedSeconds;
     int m_ExtraTokensSpent;
 
@@ -230,6 +231,17 @@ public sealed class DesktopTokenBudget
         m_TimeLimitSeconds = Mathf.Max(1f, timeLimitSeconds);
         m_InitialHeadPosition = initialHeadPosition;
         m_HasInitialPosition = true;
+    }
+
+    internal bool TickLevel(Vector3 headPosition, DesktopGameHud hud, FolderSceneNavigator navigator)
+    {
+        var paused = hud.hasDialogue || LevelCompletionFlow.gameplayLocked ||
+            (navigator != null && navigator.isTransitioning);
+        // A caption or transition may have ended earlier in this frame, after the elapsed interval.
+        var depleted = Tick(headPosition, Time.unscaledDeltaTime, paused || m_PausedLastFrame);
+        m_PausedLastFrame = paused;
+        hud.SetTokens(tokensRemaining);
+        return depleted;
     }
 
     public bool Tick(Vector3 currentHeadPosition, float deltaTime, bool paused)

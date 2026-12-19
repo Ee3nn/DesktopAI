@@ -479,27 +479,43 @@ public sealed class LevelTwoAndThreeTests
         yield return LoadScene(scenePath);
         var hud = Find(HudType);
         var controller = Find(controllerType);
+        var label = Camera.main.transform.Find("Dialogue Subtitles Canvas/Dialogue").GetComponent<Text>();
+        yield return new WaitForSecondsRealtime(0.2f);
         Assert.That(Get<bool>(controller, "hasStarted"), Is.False);
         Assert.That(Get<int>(hud, "tokens"), Is.EqualTo(10000));
 
-        // Move horizontally to trigger the opening delay and first caption.
         MovePlayer(0.25f);
-        var label = Camera.main.transform.Find("Dialogue Subtitles Canvas/Dialogue").GetComponent<Text>();
+        yield return new WaitForSecondsRealtime(0.2f);
+        Assert.That(label.isActiveAndEnabled, Is.False);
+        Assert.That(Get<bool>(controller, "hasStarted"), Is.True);
+        var movingTokens = Get<int>(hud, "tokens");
+        Assert.That(movingTokens, Is.LessThan(10000), $"{scenePath}: movement must cost tokens before the first line.");
+
         var until = Time.unscaledTime + 10f;
         while (!label.isActiveAndEnabled && Time.unscaledTime < until)
             yield return null;
         Assert.That(label.isActiveAndEnabled, Is.True);
         Assert.That(label.text, Does.StartWith(firstLinePrefix));
-        Assert.That(Get<bool>(controller, "hasStarted"), Is.True);
-        // While the caption stays open, tokens must remain paused at 10000.
-        yield return new WaitForSecondsRealtime(0.4f);
-        Assert.That(Get<int>(hud, "tokens"), Is.EqualTo(10000),
-            $"{scenePath}: tokens must not drain while the player is reading dialogue.");
+        var pausedTokens = Get<int>(hud, "tokens");
+        var pausedSeconds = Get<float>(controller, "secondsRemaining");
+        Assert.That(pausedTokens, Is.LessThan(movingTokens), "Stopping movement must not stop the budget.");
 
+        var lastVisibleAt = Time.unscaledTime;
+        void AssertPaused()
+        {
+            Assert.That(Get<int>(hud, "tokens"), Is.EqualTo(pausedTokens), scenePath);
+            Assert.That(Get<float>(controller, "secondsRemaining"), Is.EqualTo(pausedSeconds), scenePath);
+            lastVisibleAt = Time.unscaledTime;
+        }
+        yield return new WaitForSecondsRealtime(0.4f);
         while (label.isActiveAndEnabled)
-            yield return DesktopTestAccess.ElapseDialogue(label.text);
-        var budget = controllerType.GetField("m_Budget", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller);
-        DesktopTestAccess.Invoke(BudgetType, "AdvanceActiveSeconds", budget, 400f);
+            yield return DesktopTestAccess.ElapseDialogue(label.text, duringFade: AssertPaused);
+        yield return new WaitForSecondsRealtime(0.2f);
+        Assert.That(Get<int>(hud, "tokens"), Is.LessThan(pausedTokens), "The budget must resume without movement.");
+        Assert.That(pausedSeconds - Get<float>(controller, "secondsRemaining"),
+            Is.LessThanOrEqualTo(Time.unscaledTime - lastVisibleAt + 0.01f), "Dialogue time must not be billed later.");
+
+        DesktopTestAccess.AdvanceBudgetTo(controller, 400f);
         yield return null;
         yield return null;
 

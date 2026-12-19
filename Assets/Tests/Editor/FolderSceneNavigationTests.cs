@@ -11,7 +11,6 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
-using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.UI;
@@ -56,8 +55,33 @@ public sealed class FolderSceneNavigationTests
     }
 
     [UnityTest]
+    public IEnumerator StandaloneDesktopsVarySchoolworkWithoutCrowdingLandmarksOrLooseFiles()
+    {
+        var binType = Type.GetType("RecycleBin, Assembly-CSharp", true);
+        var previous = new System.Collections.Generic.List<Vector3>();
+        foreach (var level in new[] { "one", "two", "three" })
+        {
+            if (level != "one")
+            {
+                yield return SceneManager.LoadSceneAsync($"Assets/Scenes/level {level}.unity", LoadSceneMode.Single);
+                yield return null;
+            }
+            var point = Find(FolderType, "Schoolwork").transform.position;
+            foreach (var other in previous)
+                Assert.That(Vector3.Distance(point, other), Is.GreaterThan(0.5f), level);
+            previous.Add(point);
+            foreach (var landmark in new[] { Find(FolderType, "This Computer"), Find(binType) })
+                Assert.That(Vector3.Distance(point, landmark.transform.position), Is.GreaterThan(4f));
+            foreach (Component file in Object.FindObjectsByType(FileType, FindObjectsSortMode.None))
+                Assert.That(Vector3.ProjectOnPlane(point - file.transform.position, Vector3.up).magnitude,
+                    Is.GreaterThanOrEqualTo(2.999f), file.name);
+        }
+    }
+
+    [UnityTest]
     public IEnumerator SimulatorCanEnterSchoolworkByItsIconAndNameFromDesktopSpawn()
     {
+        yield return DesktopTestAccess.EnableSimulator();
         var folder = Find(FolderType, "Schoolwork");
         m_Keyboard = InputSystem.AddDevice<Keyboard>();
         var mouse = InputSystem.AddDevice<Mouse>();
@@ -145,10 +169,17 @@ public sealed class FolderSceneNavigationTests
     {
         yield return DesktopTestAccess.EnterSchoolwork(m_Navigator);
         var math = Find(FolderType, "Math");
+        var english = Find(FolderType, "English");
+        var mathPosition = math.transform.position;
+        var englishPosition = english.transform.position;
+        Assert.That(Mathf.Abs(mathPosition.x - englishPosition.x), Is.GreaterThanOrEqualTo(5f));
+        Assert.That(Mathf.Abs(mathPosition.z - englishPosition.z), Is.GreaterThanOrEqualTo(1.5f));
+        Assert.That(mathPosition.x * englishPosition.x, Is.Negative, "Use both sides even for two folders.");
         var documents = math.transform.Find("3D Contents/Documents").GetComponent(FolderType);
         var notes = Find(FileType, "Pre-Cal Notes.docx");
         Open(math);
         yield return WaitForNavigation();
+        var documentsPosition = documents.transform.position;
         var scene = SceneManager.GetActiveScene();
         var root = documents.transform.parent;
         var ground = root.Find("Folder Ground").GetComponent<Renderer>().bounds;
@@ -191,9 +222,12 @@ public sealed class FolderSceneNavigationTests
         var movedPosition = notes.transform.position;
         DesktopTestAccess.Invoke(NavigatorType, "Exit", m_Navigator);
         yield return WaitForNavigation();
+        Assert.That(math.transform.position, Is.EqualTo(mathPosition));
+        Assert.That(english.transform.position, Is.EqualTo(englishPosition));
         Open(math);
         yield return WaitForNavigation();
         Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(scene));
+        Assert.That(documents.transform.position, Is.EqualTo(documentsPosition));
         Assert.That(Vector3.Distance(notes.transform.position, movedPosition), Is.LessThan(0.001f),
             "Reentry must not reset files the player has rearranged.");
     }
@@ -230,8 +264,9 @@ public sealed class FolderSceneNavigationTests
         Assert.That(Path, Is.EqualTo("Desktop/Schoolwork/Math/Documents"));
         Assert.That(nestedScene, Is.Not.EqualTo(mathScene));
         Assert.That(leaf.gameObject.scene, Is.EqualTo(nestedScene));
-        Assert.That(leaf.transform.position.x, Is.GreaterThan(0f));
-        Assert.That(leaf.transform.position.z, Is.GreaterThan(0f));
+        var fromSpawn = Vector3.ProjectOnPlane(leaf.transform.position - Camera.main.transform.position, Vector3.up);
+        Assert.That(fromSpawn.z, Is.GreaterThan(2.9f));
+        Assert.That(Vector3.Angle(Vector3.forward, fromSpawn), Is.LessThan(40f));
         Open(leaf);
         Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(nestedScene));
         Assert.That((bool)ControllerType.GetProperty("isOpen").GetValue(m_Controller), Is.True);
@@ -329,6 +364,7 @@ public sealed class FolderSceneNavigationTests
     [UnityTest]
     public IEnumerator SimulatorWalkingOntoPlateOpensMenuWithoutMovingRig()
     {
+        yield return DesktopTestAccess.EnableSimulator();
         var desktopHead = m_Origin.Camera.transform.position;
         Open(Find(FolderType, "Schoolwork"));
         yield return WaitForNavigation();
@@ -650,9 +686,7 @@ public sealed class FolderSceneNavigationTests
     public IEnumerator LeftSimulatorTriggerCanPickReturnPathOrOpenWechatOutsidePicker()
     {
         yield return SceneManager.LoadSceneAsync("Assets/Scenes/level two.unity", LoadSceneMode.Single);
-        // Standalone Level Two leaves the simulator inactive for hardware play.
-        Object.FindFirstObjectByType<XRDeviceSimulator>(FindObjectsInactive.Include).gameObject.SetActive(true);
-        yield return null;
+        yield return DesktopTestAccess.EnableSimulator();
         m_Controller = Find(ControllerType);
         m_Navigator = m_Controller.GetComponent(NavigatorType);
         m_Origin = Object.FindFirstObjectByType<XROrigin>();

@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -40,9 +39,6 @@ public sealed class DesktopUpgradeTests
     bool Failed => (bool)OrdersType.GetProperty("hasFailed").GetValue(m_Orders);
     string Path => (string)NavigatorType.GetProperty("currentPath").GetValue(m_Navigator);
 
-    void Elapse(float seconds) => OrdersType.GetField("m_TimerStartedAt", BindingFlags.Instance | BindingFlags.NonPublic)
-        .SetValue(m_Orders, Time.unscaledTime - seconds);
-
     static Component Find(Type type, string name = null)
     {
         foreach (Component item in Object.FindObjectsByType(type, FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -77,15 +73,16 @@ public sealed class DesktopUpgradeTests
         yield return null;
         yield return new WaitForSecondsRealtime(0.2f);
         Assert.That(OrdersType.GetProperty("hasStarted").GetValue(m_Orders), Is.True);
+        Assert.That(Camera.main.transform.Find("Dialogue Subtitles Canvas").gameObject.activeSelf, Is.False);
         Assert.That(Tokens, Is.InRange(9800, 9999));
-        Elapse(60f);
+        DesktopTestAccess.AdvanceBudgetTo(m_Orders, 60f);
         yield return null;
         Assert.That(Tokens, Is.EqualTo(5000).Within(30));
         Assert.That((float)OrdersType.GetProperty("secondsRemaining").GetValue(m_Orders), Is.EqualTo(60f).Within(0.3f));
-        Elapse(119.5f);
+        DesktopTestAccess.AdvanceBudgetTo(m_Orders, 119.5f);
         yield return null;
         Assert.That(Failed, Is.False);
-        Elapse(120f);
+        DesktopTestAccess.AdvanceBudgetTo(m_Orders, 120f);
         yield return null;
         Assert.That(Failed, Is.True);
         Assert.That(Tokens, Is.Zero);
@@ -101,7 +98,7 @@ public sealed class DesktopUpgradeTests
         StartLevel();
         yield return null;
         yield return EnterMath();
-        Elapse(121f);
+        DesktopTestAccess.AdvanceBudgetTo(m_Orders, 121f);
         yield return null;
         yield return null;
         Assert.That(Failed, Is.True);

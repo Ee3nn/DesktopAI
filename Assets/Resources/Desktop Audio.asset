@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   cooling: {fileID: 8300000, guid: e65e98f4499d5feda8c5da4c41a6d4d4, type: 3}
   drive: {fileID: 8300000, guid: c17e03a25b6459409420adb34b1defbe, type: 3}
+  music: {fileID: 8300000, guid: d6e2603018da433799a9fcb7f7b44da6, type: 3}
   grab: {fileID: 8300000, guid: 44ee0d66f319513abd9d4190d33a6d42, type: 3}
   drop: {fileID: 8300000, guid: fca80aa2a0855cffa421a32db0579b39, type: 3}
   click: {fileID: 8300000, guid: 30bfc646dfef5779a5ccfea0f935a092, type: 3}

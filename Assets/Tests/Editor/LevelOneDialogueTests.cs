@@ -29,6 +29,8 @@ public sealed class LevelOneDialogueTests
 
     Transform Caption => m_Camera.transform.Find("Dialogue Subtitles Canvas");
     int Index => (int)OrdersType.GetProperty("currentOrderIndex").GetValue(m_Orders);
+    int Tokens => (int)HudType.GetProperty("tokens").GetValue(m_Hud);
+    float SecondsRemaining => (float)OrdersType.GetProperty("secondsRemaining").GetValue(m_Orders);
     int VisibleObjectives => ((System.Collections.ICollection)HudType.GetProperty("objectiveEntries").GetValue(m_Hud)).Count;
 
     [UnitySetUp]
@@ -218,10 +220,13 @@ public sealed class LevelOneDialogueTests
         var text = Caption.Find("Dialogue").GetComponent<Text>();
         var opacity = Caption.GetComponent<CanvasGroup>();
         Time.timeScale = 0f;
+        var pausedTokens = Tokens;
+        var pausedSeconds = SecondsRemaining;
         var start = Time.unscaledTime;
         var fading = false;
         while (text.text == greeting && Time.unscaledTime - start < 7f)
         {
+            Assert.That(SecondsRemaining, Is.EqualTo(pausedSeconds), "Speech, reading and fade must all be free.");
             if (Time.unscaledTime - start < 4.3f)
                 Assert.That(opacity.alpha, Is.EqualTo(1f), "Six spoken words plus at least two seconds to read.");
             if (!fading && opacity.alpha > 0f && opacity.alpha < 1f)
@@ -240,10 +245,18 @@ public sealed class LevelOneDialogueTests
         Assert.That(VisibleObjectives, Is.Zero);
         start = Time.unscaledTime;
         while (Caption.gameObject.activeSelf && Time.unscaledTime - start < 6f)
+        {
+            Assert.That(Tokens, Is.EqualTo(pausedTokens), "No drain between the greeting and first order.");
             yield return null;
+        }
         Assert.That(Time.unscaledTime - start, Is.InRange(3.5f, greetingTime - 0.5f));
         Assert.That(VisibleObjectives, Is.EqualTo(1));
         Assert.That(Index, Is.Zero, "Finishing dialogue reveals an order; it must not complete it.");
+        var resumedAt = Time.unscaledTime;
+        yield return new WaitForSecondsRealtime(0.2f);
+        Assert.That(Tokens, Is.LessThan(pausedTokens), "The budget must resume without further movement.");
+        Assert.That(pausedSeconds - SecondsRemaining, Is.LessThanOrEqualTo(Time.unscaledTime - resumedAt + 0.01f),
+            "Resuming must not charge time spent reading.");
     }
 
     [UnityTest]
@@ -363,6 +376,7 @@ public sealed class LevelOneDialogueTests
             Assert.That(Caption.gameObject.activeSelf, Is.False, "Looking, turning and hand movement must not start dialogue.");
             yield return null;
         }
+        Assert.That(Tokens, Is.EqualTo(10000), "Looking, turning and tracking jitter must not start the budget.");
         var startedAt = Time.unscaledTime;
         if (moveRig)
             rig.position += Vector3.forward * 0.2f;
@@ -374,6 +388,7 @@ public sealed class LevelOneDialogueTests
             Assert.That(Index, Is.Zero, "Pre-sorted files must not bypass the first dialogue.");
             yield return null;
         }
+        Assert.That(Tokens, Is.LessThan(10000), "The opening delay is active play time.");
         while (!Caption.gameObject.activeSelf && Time.unscaledTime - startedAt < 2.5f)
             yield return null;
         Assert.That(Time.unscaledTime - startedAt, Is.GreaterThanOrEqualTo(2f));

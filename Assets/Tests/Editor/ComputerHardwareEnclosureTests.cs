@@ -338,19 +338,28 @@ public sealed class ComputerHardwareEnclosureTests
         var hud = (Component)Object.FindFirstObjectByType(hudType);
         var fans = hud.transform.Find("Cooling Fans").GetComponent<AudioSource>();
         var drive = hud.transform.Find("Drive Activity").GetComponent<AudioSource>();
+        var music = hud.transform.Find("Background Music").GetComponent<AudioSource>();
         var idleFans = fans.volume;
         var idleDrive = drive.volume;
+        var idleMusic = music.volume;
         Assert.That(Camera.main.GetComponent<AudioListener>().isActiveAndEnabled, Is.True);
         Assert.That(Mathf.Min(idleFans, idleDrive), Is.GreaterThan(0f));
+        Assert.That(music.isPlaying && music.loop, Is.True);
+        Assert.That(music.spatialBlend, Is.Zero, "Turning the headset must not pan the soundtrack.");
+        Assert.That(idleMusic, Is.GreaterThan(0f));
+        var playhead = music.timeSamples;
 
         DesktopTestAccess.Invoke(hudType, "SetDialogueSubtitle", hud, "Hi Agent, Could you help me organize my computer?");
         yield return new WaitForSecondsRealtime(0.4f);
         Assert.That(fans.volume, Is.LessThan(idleFans * 0.5f));
         Assert.That(drive.volume, Is.LessThan(idleDrive * 0.5f));
+        Assert.That(music.volume, Is.LessThan(idleMusic * 0.5f));
         DesktopTestAccess.Invoke(hudType, "SetDialogueSubtitle", hud, string.Empty);
         yield return new WaitForSecondsRealtime(0.4f);
         Assert.That(fans.volume, Is.GreaterThan(idleFans * 0.9f));
         Assert.That(drive.volume, Is.GreaterThan(idleDrive * 0.9f));
+        Assert.That(music.volume, Is.GreaterThan(idleMusic * 0.9f));
+        Assert.That(music.timeSamples, Is.GreaterThan(playhead), "Dialogue should duck the loop, not reset it.");
     }
 
     [UnityTest]

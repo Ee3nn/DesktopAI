@@ -17,11 +17,9 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         public Vector3 returnHeadPosition;
         public Quaternion returnRotation;
         public Vector3 spawn;
-        public float contentCorner;
-        public int contentColumns;
         public int nextContentSlot;
         public Bounds floorBounds;
-        public readonly List<Vector3> folderPositions = new();
+        public Vector3[] folderPositions;
         public readonly Dictionary<DesktopFileItem, Vector3> fileSlots = new();
     }
 
@@ -127,6 +125,46 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         }
         m_Camera = camera;
         m_Desktop = desktop;
+        ArrangeDesktopFolders(m_Origin.gameObject.scene);
+    }
+
+    static string LayoutScene(Scene scene) => string.IsNullOrEmpty(scene.path) ? scene.name : scene.path;
+
+    void ArrangeDesktopFolders(Scene scene)
+    {
+        if (scene.path == LevelCompletionFlow.TutorialScenePath) return;
+
+        // Only on first initialization: later chapters can inherit this same live desktop.
+        var folders = new List<FolderDropTarget>();
+        var obstacles = new List<Vector3> { m_Origin.transform.position };
+        foreach (var folder in FindObjectsByType<FolderDropTarget>(FindObjectsSortMode.None))
+        {
+            if (folder.gameObject.scene != scene || FolderDropTarget.FindContainingFolder(folder.transform) != null)
+                continue;
+            obstacles.Add(folder.transform.position);
+            if (!folder.isPathRoot && !folder.isDesktopShortcut && folder.hasSubfolders)
+                folders.Add(folder);
+        }
+        if (folders.Count == 0) return;
+        foreach (var bin in FindObjectsByType<RecycleBin>(FindObjectsSortMode.None))
+            if (bin.gameObject.scene == scene) obstacles.Add(bin.transform.position);
+        foreach (var file in FindObjectsByType<DesktopFileItem>(FindObjectsSortMode.None))
+            if (file.gameObject.scene == scene) obstacles.Add(file.transform.position);
+
+        foreach (var ground in FindObjectsByType<AdaptivePlaneBoundary>(FindObjectsSortMode.None))
+        {
+            if (ground.gameObject.scene != scene || !ground.TryGetComponent<Renderer>(out var renderer)) continue;
+            folders.Sort((a, b) => string.CompareOrdinal(a.folderName, b.folderName));
+            foreach (var folder in folders)
+            {
+                var authored = folder.transform.position;
+                obstacles.Remove(authored);
+                folder.transform.position = DesktopFileLayout.DesktopFolderPosition(LayoutScene(scene),
+                    FolderPath(folder, this), renderer.bounds, authored, obstacles);
+                obstacles.Add(folder.transform.position);
+            }
+            break;
+        }
     }
 
     public void Enter(FolderDropTarget folder)
@@ -516,8 +554,8 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         var rows = Mathf.Max(Mathf.CeilToInt(subfolders.Count / 3f), Mathf.CeilToInt(files.Length / 3f));
         var size = Mathf.Max(12f, rows * 3f + 8f);
         room.floorBounds = new Bounds(Vector3.zero, new Vector3(size, 0f, size));
-        room.contentCorner = size * 0.5f - 1.5f;
-        room.contentColumns = Mathf.Max(3, Mathf.CeilToInt(Mathf.Sqrt(subfolders.Count + files.Length)));
+        room.folderPositions = DesktopFileLayout.FolderPositions(LayoutScene(m_DesktopRoom.scene),
+            FolderPath(folder, this), room.floorBounds, room.spawn, ExitPosition(room), subfolders.Count);
         room.nextContentSlot = subfolders.Count;
         var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
         floor.name = "Folder Ground";
@@ -530,8 +568,7 @@ public sealed class FolderSceneNavigator : MonoBehaviour
         {
             var child = subfolders[index];
             MoveToScene(child.gameObject, scene, root.transform);
-            child.transform.position = ContentPosition(room, index, 0.45f);
-            room.folderPositions.Add(child.transform.position);
+            child.transform.position = room.folderPositions[index];
             child.gameObject.SetActive(true);
         }
         for (var index = 0; index < files.Length; index++)
@@ -571,13 +608,6 @@ public sealed class FolderSceneNavigator : MonoBehaviour
             file.transform.position = position;
             file.gameObject.SetActive(true);
         }
-    }
-
-    static Vector3 ContentPosition(Room room, int slot, float height)
-    {
-        // Rooms are entered facing +Z, so +X/+Z is the far-right corner.
-        return new Vector3(room.contentCorner - slot % room.contentColumns * 1.5f,
-            height, room.contentCorner - slot / room.contentColumns * 1.5f);
     }
 
     static Vector3 ExitPosition(Room room)

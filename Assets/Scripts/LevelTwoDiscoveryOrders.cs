@@ -120,11 +120,7 @@ public sealed class LevelTwoDiscoveryOrders : MonoBehaviour
         if (m_Navigator == null)
             m_Navigator = GetComponent<FolderSceneNavigator>();
 
-        var paused = m_OpeningDelay != null || m_DialoguePlaying ||
-            (m_Navigator != null && m_Navigator.isTransitioning);
-        var depleted = m_Budget.Tick(m_PlayerHead.position, Time.unscaledDeltaTime, paused);
-        m_Hud.SetTokens(m_Budget.tokensRemaining);
-        if (depleted)
+        if (m_Budget.TickLevel(m_PlayerHead.position, m_Hud, m_Navigator))
         {
             FailLevel();
             return;

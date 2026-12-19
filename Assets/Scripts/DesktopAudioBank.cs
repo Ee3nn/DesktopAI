@@ -10,7 +10,7 @@ public sealed class DesktopAudioBank : ScriptableObject
         public AudioClip clip;
     }
 
-    public AudioClip cooling, drive;
+    public AudioClip cooling, drive, music;
     public AudioClip grab, drop, click, file, recycle, incoming, warning;
     public Recording[] dialogue;
 

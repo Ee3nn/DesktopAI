@@ -41,11 +41,9 @@ public sealed class LevelOneOrders : MonoBehaviour
     DialogueState m_DialogueState;
     FirstOrderDelay m_OpeningDelay;
     Transform m_PlayerHead;
-    Vector3 m_InitialHeadPosition;
+    FolderSceneNavigator m_Navigator;
+    DesktopTokenBudget m_Budget;
     public const float TimeLimitSeconds = 120f;
-    const float TimerMovementThreshold = 0.02f;
-    float m_TimerStartedAt;
-    bool m_TimerStarted;
     bool m_Failed;
     bool m_Retrying;
     bool m_Continuing;
@@ -56,9 +54,9 @@ public sealed class LevelOneOrders : MonoBehaviour
 
     public int currentOrderIndex => m_CurrentOrder;
     public bool isComplete => m_Orders != null && m_CurrentOrder >= m_Orders.Length;
-    public bool hasStarted => m_TimerStarted;
+    public bool hasStarted => m_Budget != null && m_Budget.hasStarted;
     public bool hasFailed => m_Failed;
-    public float secondsRemaining { get; private set; } = TimeLimitSeconds;
+    public float secondsRemaining => m_Budget != null ? m_Budget.secondsRemaining : TimeLimitSeconds;
 
     void Start()
     {
@@ -93,7 +91,7 @@ public sealed class LevelOneOrders : MonoBehaviour
             return;
         }
         m_PlayerHead = camera.transform;
-        m_InitialHeadPosition = m_PlayerHead.position;
+        m_Budget = new DesktopTokenBudget(TimeLimitSeconds, m_PlayerHead.position);
         m_LevelScenePath = gameObject.scene.path;
         m_Hud.SetTokens(DesktopGameHud.TokenCapacity);
         RefreshObjectives();
@@ -143,17 +141,10 @@ public sealed class LevelOneOrders : MonoBehaviour
             enabled = false;
             return;
         }
-        if (!m_TimerStarted)
-        {
-            var movement = m_PlayerHead.position - m_InitialHeadPosition;
-            movement.y = 0f;
-            if (movement.sqrMagnitude < TimerMovementThreshold * TimerMovementThreshold) return;
-            m_TimerStarted = true;
-            m_TimerStartedAt = Time.unscaledTime;
-        }
-        secondsRemaining = Mathf.Max(0f, TimeLimitSeconds - (Time.unscaledTime - m_TimerStartedAt));
-        m_Hud.SetTokens(Mathf.CeilToInt(DesktopGameHud.TokenCapacity * secondsRemaining / TimeLimitSeconds));
-        if (secondsRemaining > 0f) return;
+        if (m_Navigator == null)
+            m_Navigator = m_Hud.GetComponent<FolderSceneNavigator>();
+        if (!m_Budget.TickLevel(m_PlayerHead.position, m_Hud, m_Navigator))
+            return;
         m_Failed = true;
         m_DialogueState = DialogueState.None;
         m_Hud.SetDialogueSubtitle(string.Empty);
@@ -253,16 +244,7 @@ public sealed class LevelOneOrders : MonoBehaviour
 
         if (m_CurrentOrder == 0)
         {
-            var camera = Camera.main;
-            if (camera == null)
-            {
-                Debug.LogError("The first order requires a MainCamera to detect player movement.", this);
-                enabled = false;
-                return;
-            }
-            m_PlayerHead = camera.transform;
-            m_InitialHeadPosition = m_PlayerHead.position;
-            m_OpeningDelay = new FirstOrderDelay(m_InitialHeadPosition, m_FirstOrderDelay);
+            m_OpeningDelay = new FirstOrderDelay(m_PlayerHead.position, m_FirstOrderDelay);
             m_DialogueState = DialogueState.WaitingToStart;
             return;
         }

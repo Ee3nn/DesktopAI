@@ -1,15 +1,21 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
+using Unity.XR.CoreUtils;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.Utilities;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using Object = UnityEngine.Object;
 
@@ -112,6 +118,98 @@ public sealed class DesktopWindowTests
             Click(rect, "Minimize");
             yield return null;
             Assert.That(rect.gameObject.activeSelf, Is.False);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator AimingAtFolderContentsKeepsLeftStickMovementAndRightStickScrolling()
+    {
+        var leftController = InputSystem.AddDevice<XRSimulatedController>();
+        var rightController = InputSystem.AddDevice<XRSimulatedController>();
+        var head = Camera.main.transform.localPosition;
+        void QueueSticks(Vector2 value)
+        {
+            var state = new XRSimulatedControllerState
+            {
+                isTracked = true,
+                trackingState = (int)(UnityEngine.XR.InputTrackingState.Position | UnityEngine.XR.InputTrackingState.Rotation),
+                deviceRotation = Quaternion.identity,
+                devicePosition = head + new Vector3(-0.16f, -0.22f, 0.3f),
+                primary2DAxis = value
+            };
+            InputSystem.QueueStateEvent(leftController, state);
+            state.devicePosition.x += 0.32f;
+            InputSystem.QueueStateEvent(rightController, state);
+        }
+
+        try
+        {
+            InputSystem.SetDeviceUsage(leftController, CommonUsages.LeftHand);
+            InputSystem.SetDeviceUsage(rightController, CommonUsages.RightHand);
+            QueueSticks(Vector2.zero);
+            yield return null;
+            yield return null;
+            var rig = Camera.main.GetComponentInParent<XROrigin>();
+            var move = rig.GetComponentInChildren<ContinuousMoveProvider>();
+            var hands = rig.GetComponentsInChildren<NearFarInteractor>();
+            var left = Array.Find(hands, hand => hand.handedness == InteractorHandedness.Left);
+            var right = Array.Find(hands, hand => hand.handedness == InteractorHandedness.Right);
+            Assert.That(left, Is.Not.Null);
+            Assert.That(right, Is.Not.Null);
+            OpenWindows();
+            var scroll = m_Hud.GetComponentInChildren<ScrollRect>();
+            bool Hovering(NearFarInteractor hand) => hand.TryGetCurrentUIRaycastResult(out var hit) &&
+                hit.gameObject.GetComponentInParent<ScrollRect>() == scroll;
+            var deadline = Time.unscaledTime + 2f;
+            while ((!Hovering(left) || !Hovering(right)) && Time.unscaledTime < deadline)
+            {
+                var center = scroll.viewport.TransformPoint(scroll.viewport.rect.center);
+                left.farInteractionCaster.castOrigin.LookAt(center);
+                right.farInteractionCaster.castOrigin.LookAt(center);
+                yield return null;
+            }
+            Assert.That(Hovering(left) && Hovering(right), Is.True, "Both rays must hit the scrollable workspace before moving.");
+
+            // The EditMode runner switches back to editor input between frames. Record the actual game actions.
+            var walk = move.leftHandMoveInput.inputActionReference.action;
+            var leftScroll = left.uiScrollInput.inputActionReference.action;
+            var rightScroll = right.uiScrollInput.inputActionReference.action;
+            using var trace = new InputActionTrace();
+            trace.SubscribeTo(walk);
+            trace.SubscribeTo(leftScroll);
+            trace.SubscribeTo(rightScroll);
+            bool PressedDown(InputAction action) => trace.Any(e => e.action == action &&
+                e.phase == InputActionPhase.Performed && e.ReadValue<Vector2>().y < 0f);
+
+            scroll.content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, scroll.viewport.rect.height + 600f);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                scroll.verticalNormalizedPosition = 1f;
+                var start = rig.Origin.transform.position;
+                float DistanceWalked() => Vector3.ProjectOnPlane(rig.Origin.transform.position - start, Vector3.up).magnitude;
+                trace.Clear();
+                QueueSticks(Vector2.down);
+                deadline = Time.unscaledTime + 2f;
+                while ((DistanceWalked() < 0.02f || scroll.verticalNormalizedPosition >= 1f) && Time.unscaledTime < deadline)
+                    yield return null;
+                Assert.That(PressedDown(walk), Is.True, "The left stick must move the rig.");
+                Assert.That(PressedDown(leftScroll), Is.False, "Walking must not scroll the window.");
+                Assert.That(PressedDown(rightScroll), Is.True, "The right stick must still scroll.");
+                Assert.That(DistanceWalked(), Is.GreaterThanOrEqualTo(0.02f));
+                Assert.That(scroll.verticalNormalizedPosition, Is.LessThan(1f));
+                Assert.That(Hovering(left) && Hovering(right), Is.True);
+
+                QueueSticks(Vector2.zero);
+                yield return null;
+                yield return null;
+                Assert.That(walk.enabled, Is.True,
+                    "Releasing the stick while still hovering must not prevent the next move.");
+            }
+        }
+        finally
+        {
+            InputSystem.RemoveDevice(leftController);
+            InputSystem.RemoveDevice(rightController);
         }
     }
 

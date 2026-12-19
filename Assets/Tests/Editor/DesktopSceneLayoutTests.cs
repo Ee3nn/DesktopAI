@@ -11,6 +11,46 @@ public sealed class DesktopSceneLayoutTests
     static readonly Type FolderType = Type.GetType("FolderDropTarget, Assembly-CSharp", true);
     static readonly Type BoundaryType = Type.GetType("AdaptivePlaneBoundary, Assembly-CSharp", true);
 
+    [Test]
+    public void FolderLayoutsUseTheWholeAddressAndRepeatRegardlessOfVisitOrder()
+    {
+        var layout = Type.GetType("DesktopFileLayout, Assembly-CSharp", true);
+        var floor = new Bounds(Vector3.zero, new Vector3(14f, 0f, 14f));
+        var spawn = new Vector3(0f, 0f, -3f);
+        var exit = new Vector3(-5.8f, 0.03f, 3.844f);
+        Vector3[] Plan(string level, string path) => (Vector3[])DesktopTestAccess.Invoke(layout,
+            "FolderPositions", null, $"Assets/Scenes/level {level}.unity", path, floor, spawn, exit, 5);
+
+        const string programs = "This Computer/C:/Program Files";
+        var first = Plan("one", programs);
+        Assert.That(Plan("one", "This Computer/D:/Program Files"), Is.Not.EquivalentTo(first),
+            "Same leaf and child count, different parent.");
+        Assert.That(Plan("two", programs), Is.Not.EquivalentTo(first),
+            "Different desktops must vary the actual positions, not just permute their labels.");
+        Assert.That(Plan("one", programs), Is.EqualTo(first));
+
+        foreach (var level in new[] { "one", "two", "three" })
+        foreach (var path in new[] { "This Computer/C:/User", programs })
+        {
+            var points = Plan(level, path);
+            for (var i = 0; i < points.Length; i++)
+            {
+                var point = points[i];
+                Assert.That(point.x, Is.InRange(floor.min.x + 1.49f, floor.max.x - 1.49f));
+                Assert.That(point.z, Is.InRange(spawn.z + 2.99f, floor.max.z - 1.49f));
+                Assert.That(Distance(point, exit), Is.GreaterThanOrEqualTo(2.24f));
+                var direction = Vector3.ProjectOnPlane(point - spawn, Vector3.up);
+                Assert.That(Vector3.Angle(Vector3.forward, direction), Is.LessThan(40f));
+                for (var j = 0; j < i; j++)
+                {
+                    Assert.That(Distance(point, points[j]), Is.GreaterThanOrEqualTo(2.5f), level + ": " + path);
+                    var other = Vector3.ProjectOnPlane(points[j] - spawn, Vector3.up);
+                    Assert.That(Vector3.Angle(direction, other), Is.GreaterThan(5f), "Keep icons in separate sightlines.");
+                }
+            }
+        }
+    }
+
     [TestCase("Assets/Scenes/level one.unity")]
     [TestCase("Assets/Scenes/level two.unity")]
     [TestCase("Assets/Scenes/level three.unity")]

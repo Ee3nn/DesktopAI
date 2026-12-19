@@ -4,6 +4,7 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 
 // Test assemblies cannot reference Unity's predefined Assembly-CSharp assembly.
 // These adapters keep the production assembly layout unchanged.
@@ -53,7 +54,22 @@ sealed class DesktopTestFolder
 
 static class DesktopTestAccess
 {
-    public static IEnumerator ElapseDialogue(string expected, bool startsWith = false)
+    public static IEnumerator EnableSimulator()
+    {
+        // The saved levels leave the simulator inactive for headset play.
+        UnityEngine.Object.FindFirstObjectByType<XRDeviceSimulator>(FindObjectsInactive.Include).gameObject.SetActive(true);
+        yield return null;
+    }
+
+    public static void AdvanceBudgetTo(Component orders, float activeSeconds)
+    {
+        var budget = orders.GetType().GetField("m_Budget", BindingFlags.Instance | BindingFlags.NonPublic)
+            .GetValue(orders);
+        var elapsed = (float)budget.GetType().GetProperty("activeElapsedSeconds").GetValue(budget);
+        Invoke(budget.GetType(), "AdvanceActiveSeconds", budget, activeSeconds - elapsed);
+    }
+
+    public static IEnumerator ElapseDialogue(string expected, bool startsWith = false, Action duringFade = null)
     {
         var label = Camera.main.transform.Find("Dialogue Subtitles Canvas/Dialogue").GetComponent<Text>();
         var deadline = Time.unscaledTime + 12f;
@@ -88,7 +104,10 @@ static class DesktopTestAccess
         fadeAt.SetValue(hud, Time.unscaledTime);
         deadline = Time.unscaledTime + 3f;
         while (label.isActiveAndEnabled && label.text == line && Time.unscaledTime < deadline)
+        {
+            duringFade?.Invoke();
             yield return null;
+        }
         Assert.That(label.isActiveAndEnabled && label.text == line, Is.False, "Dialogue did not advance: " + line);
         yield return null;
     }

@@ -1,13 +1,17 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
 [RequireComponent(typeof(Canvas))]
-public sealed class DesktopWindow : MonoBehaviour
+public sealed class DesktopWindow : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     public const float TitleHeight = 80f;
+    readonly Dictionary<int, ControllerInputActionManager> m_MovementPointers = new();
     RectTransform m_Rect;
     Canvas m_Canvas;
     Vector2 m_NormalSize;
@@ -19,6 +23,37 @@ public sealed class DesktopWindow : MonoBehaviour
 
     public bool isMaximized => m_Maximized;
     public Text title => m_Title;
+
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        if (eventData is not TrackedDeviceEventData tracked || tracked.interactor is not XRBaseInputInteractor interactor)
+            return;
+
+        // XRI sends pointer enter before the controller's UI hover event. Reserve the move
+        // stick before Starter Assets can switch it to scrolling, even over a file icon.
+        var controller = interactor.GetComponentInParent<ControllerInputActionManager>();
+        if (controller == null || !controller.isActiveAndEnabled ||
+            !controller.smoothMotionEnabled || !controller.uiScrollingEnabled)
+            return;
+
+        m_MovementPointers[eventData.pointerId] = controller;
+        controller.uiScrollingEnabled = false;
+    }
+
+    public void OnPointerExit(PointerEventData eventData)
+    {
+        if (m_MovementPointers.Remove(eventData.pointerId, out var controller) && controller != null)
+            controller.uiScrollingEnabled = true;
+    }
+
+    void OnDisable()
+    {
+        // Closing a window under a ray can skip pointer exit.
+        foreach (var controller in m_MovementPointers.Values)
+            if (controller != null)
+                controller.uiScrollingEnabled = true;
+        m_MovementPointers.Clear();
+    }
 
     public void PlaceAt(Vector3 position, Camera playerCamera)
     {

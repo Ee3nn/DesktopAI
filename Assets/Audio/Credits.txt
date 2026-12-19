@@ -7,16 +7,30 @@ Drive: dav0r, computer hum and hard-drive activity
 https://freesound.org/people/dav0r/sounds/381258/
 Both recordings were filtered, level-matched and crossfaded into mono loops.
 
-The grab, drop, click, recycle, incoming order and warning cues were
-synthesized for this project. File.wav is an original paper shuffle and
-click for moving a file into a folder, separate from the loose drop cue.
+Background music (CC0 1.0)
+Synthwave 4k by The Cynic Project / cynicmusic.com / pixelsphere.org
+https://opengameart.org/content/calm-ambient-1-synthwave-4k
+Edited into a stereo loop that plays quietly under the dialogue.
 
-Dialogue was rendered offline with Kokoro-82M v1.0 (Apache-2.0 model):
+Folder filing cue (CC0 1.0)
+Kenney, Interface Sounds, select_006
+https://kenney.nl/assets/interface-sounds
+File.wav uses a trimmed and level-matched version of the two-note pop.
+
+The grab, drop, click, recycle, incoming order and warning cues were
+synthesized for this project.
+
+Dialogue was rendered offline with Apache-2.0 models.
+Daughter and Mom: original synthetic voices designed from text with
+Qwen3-TTS VoiceDesign. Their own generated samples were used with
+Qwen3-TTS Base to keep each character consistent across lines.
+https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign
+https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base
+Dad: am_michael from Kokoro-82M v1.0.
 https://huggingface.co/hexgrad/Kokoro-82M
 https://github.com/thewh1teagle/kokoro-onnx
-Daughter: af_bella. Mom: af_kore. Dad: am_michael.
-Each performance uses line-specific pacing, pitch contours, word stress
-and pauses. The game plays the finished 24 kHz mono recordings without
+
+The game plays the finished 24 kHz mono recordings without
 a speech model. Clip length controls how long the matching subtitle stays up.
 
 When editing dialogue, update its exact subtitle (including any speaker

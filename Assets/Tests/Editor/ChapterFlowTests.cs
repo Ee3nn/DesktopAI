@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Linq;
-using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -265,8 +264,7 @@ public sealed class ChapterFlowTests
         }
         var last = Find(FileType, "3rdMTPresentation.pptx");
         var target = (Component)FileType.GetProperty("correctFolder").GetValue(last);
-        OrdersType.GetField("m_TimerStartedAt", BindingFlags.Instance | BindingFlags.NonPublic)
-            .SetValue(orders, Time.unscaledTime - 119.99f);
+        DesktopTestAccess.AdvanceBudgetTo(orders, 119.99f);
         var tokens = Get<int>(hud, "tokens");
         var frozenPosition = origin.transform.position;
         Object.FindFirstObjectByType<XRBodyTransformer>().QueueTransformation(
